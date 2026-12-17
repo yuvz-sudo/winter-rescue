@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>WinterRescue · Command center</title>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <b><i data-lucide="snowflake"></i></b>WinterRescue
+      </div>
+      <nav></nav>
+      <div class="user">
+        <button data-action="events" aria-label="Notifications">
+          <i data-lucide="bell"></i></button
+        ><b>AK</b><span>Avery Kim<small>Coordinator</small></span>
+      </div>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <h1>Command center</h1>
+          <div class="sub">
+            <i data-lucide="map-pin"></i>North Valley <span>Simulation</span
+            ><small id="connection">Connecting</small>
+          </div>
+        </div>
+        <button class="primary" data-action="new">
+          <i data-lucide="plus"></i>New request
+        </button>
+      </div>
+      <div id="content">Loading incidents…</div>
+      <footer>
+        Training simulation only · No emergency services are contacted.
+      </footer>
+    </main>
+    <dialog></dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
