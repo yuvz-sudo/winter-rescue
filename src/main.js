@@ -1,5 +1,7 @@
 import "@fontsource-variable/dm-sans";
+import "leaflet/dist/leaflet.css";
 import "./style.css";
+import L from "leaflet";
 import {
   createIcons,
   Snowflake,
@@ -10,6 +12,7 @@ import {
   Inbox,
   Boxes,
   ChartNoAxesCombined,
+  ChartColumn,
   TriangleAlert,
   Clock3,
   CircleCheck,
@@ -21,17 +24,49 @@ import {
   Package,
   LifeBuoy,
   Minus,
-  Users,
   Download,
   X,
   CloudSnow,
   Expand,
-  Radio,
+  Shrink,
   ClipboardList,
   Warehouse,
+  Sparkles,
+  Mic,
+  Square,
+  Image,
+  WandSparkles,
+  ThermometerSnowflake,
+  Route,
+  Siren,
+  ShieldAlert,
+  RefreshCw,
+  FileText,
+  Megaphone,
+  Send,
+  CloudFog,
+  LogIn,
+  LogOut,
+  Languages,
+  Ticket,
+  TrendingUp,
 } from "lucide";
-import { zones, priorities, statuses, needs, matches } from "./model";
-import { terrain } from "./terrain";
+import {
+  zones,
+  priorities,
+  statuses,
+  needs,
+  matches,
+  vulnerability,
+  plan,
+  situationReport,
+  weatherAt,
+  homeZone,
+  COLD_WAVE_DROP,
+} from "./model";
+import { t, setLang, lang, languages } from "./i18n";
+import * as cognito from "./cognito";
+
 const icons = {
   Snowflake,
   MapPin,
@@ -41,6 +76,7 @@ const icons = {
   Inbox,
   Boxes,
   ChartNoAxesCombined,
+  ChartColumn,
   TriangleAlert,
   Clock3,
   CircleCheck,
@@ -52,328 +88,932 @@ const icons = {
   Package,
   LifeBuoy,
   Minus,
-  Users,
   Download,
   X,
   CloudSnow,
   Expand,
-  Radio,
+  Shrink,
   ClipboardList,
   Warehouse,
+  Sparkles,
+  Mic,
+  Square,
+  Image,
+  WandSparkles,
+  ThermometerSnowflake,
+  Route,
+  Siren,
+  ShieldAlert,
+  RefreshCw,
+  FileText,
+  Megaphone,
+  Send,
+  CloudFog,
+  LogIn,
+  LogOut,
+  Languages,
+  Ticket,
+  TrendingUp,
 };
-const $ = (q) => document.querySelector(q),
+const $ = (q, root = document) => root.querySelector(q),
   modal = $("dialog");
-const icon = (name) => `<i data-lucide="${name}"></i>`;
+const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 const escape = (s) =>
-  String(s)
+  String(s ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const tabs = ["Overview", "Requests", "Resources", "Reports"];
-const art = terrain();
-let state,
+const store = {
+  get(key, fallback) {
+    try {
+      return JSON.parse(localStorage.getItem("wr-" + key)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem("wr-" + key, JSON.stringify(value));
+    } catch {}
+  },
+};
+
+// ---- Configuration: local dev serves /config.json; the AWS build ships one ----
+const config = await fetch("/config.json")
+  .then((r) => (r.ok ? r.json() : {}))
+  .catch(() => ({}));
+const cloudAuth = !!config.userPoolId;
+const apiBase = config.apiUrl || "";
+
+// ---- Roles ----
+const views = {
+  coordinator: [
+    ["Overview", "layout-dashboard"],
+    ["Requests", "inbox"],
+    ["Resources", "boxes"],
+    ["Insights", "chart-column"],
+    ["Reports", "chart-no-axes-combined"],
+  ],
+  responder: [
+    ["My assignments", "clipboard-list"],
+    ["Weather", "cloud-snow"],
+  ],
+  public: [
+    ["Request help", "megaphone"],
+    ["My requests", "inbox"],
+  ],
+};
+// With Cognito the server decides the role from the signed-in user; the
+// local demo keeps the "View as" switch.
+let role = cloudAuth ? (cognito.signedIn() ? null : "public") : store.get("role", "coordinator");
+if (role && !views[role]) role = "coordinator";
+let teamId = store.get("team", 0),
+  state,
   page = 0,
   filter = "All",
-  zoom = 1,
+  expanded = false,
   toastTimer,
   version = 0;
+
 const options = (items, value) =>
-  items
-    .map(
-      (item) => `<option ${value === item ? "selected" : ""}>${item}</option>`,
-    )
-    .join("");
-const typeIcon = (need) =>
-  icon(
-    ["life-buoy", "house", "heart-pulse", "package", "truck"][
-      needs.indexOf(need)
-    ],
-  );
+  items.map((item) => `<option value="${item}" ${value === item ? "selected" : ""}>${t(item)}</option>`).join("");
+const typeIcon = (need) => icon(["life-buoy", "house", "heart-pulse", "package", "truck"][needs.indexOf(need)]);
+const unit = (need, n) => t(need === "Supplies" ? (n === 1 ? "kit" : "kits") : n === 1 ? "person" : "people");
+const zoneName = (i) => t(zones[i][0]);
 function notify(text) {
   $("#toast").textContent = text;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("#toast").textContent = ""), 4200);
+  toastTimer = setTimeout(() => ($("#toast").textContent = ""), 5200);
 }
-const timestamp = (t) =>
-  new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-function age(t) {
-  const m = Math.max(0, Math.floor((Date.now() - t) / 60000));
-  return m < 60 ? m + "m ago" : Math.floor(m / 60) + "h ago";
+const locale = () => ({ en: "en-IN", hi: "hi-IN", mr: "mr-IN" })[lang()];
+const timestamp = (at) => new Date(at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+function age(at) {
+  const m = Math.max(0, Math.floor((Date.now() - at) / 60000));
+  return m < 1 ? t("just now") : m < 60 ? t("{n}m ago", { n: m }) : t("{n}h ago", { n: Math.floor(m / 60) });
 }
+const minutes = (ms) => (ms < 3600000 ? Math.round(ms / 60000) + " " + t("min") : (ms / 3600000).toFixed(1) + " " + t("h"));
+const codes = () => store.get("codes", []);
+async function api(path, payload) {
+  const headers = { "Content-Type": "application/json" };
+  if (cloudAuth) {
+    const token = await cognito.idToken(config);
+    if (token) headers.Authorization = "Bearer " + token;
+  } else {
+    headers["X-Role"] = role;
+    if (role === "responder") headers["X-Team"] = String(teamId);
+  }
+  if (role === "public" && codes().length) headers["X-Track"] = codes().join(",");
+  const res = await fetch(apiBase + "/api/" + path, {
+    method: payload ? "POST" : "GET",
+    headers,
+    body: payload && JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (res.status === 401 && cloudAuth) {
+    cognito.signOut();
+    role = "public";
+  }
+  if (!res.ok) throw Error(data.error || t("Request failed"));
+  return data;
+}
+
+// ---- Shared pieces ----
 function row(r) {
-  return `<button class="row" data-request="${r.id}"><b class="type ${r.need}">${typeIcon(r.need)}</b><div><strong>${escape(r.title)}</strong><small>${zones[r.zone][0]} · ${r.quantity} ${r.need === "Supplies" ? (r.quantity === 1 ? "kit" : "kits") : r.quantity === 1 ? "person" : "people"}${page === 1 ? " · " + r.status : ""}</small></div><div class="right"><span class="tag ${r.priority}">${r.priority}</span><small>${age(r.created)}</small></div>${icon("chevron-right")}</button>`;
+  return `<button class="row" data-request="${r.id}"><b class="type ${r.need}">${typeIcon(r.need)}</b><div><strong>${escape(r.title)}</strong><small>${zoneName(r.zone)} · ${r.quantity} ${unit(r.need, r.quantity)}${page === 1 ? " · " + t(r.status) : ""}</small></div><div class="right"><span class="tag ${r.priority}">${t(r.priority)}</span><small>${age(r.created)}</small></div>${icon("chevron-right")}</button>`;
 }
-const coords = (x, y) => `left:${x / 8}%;top:${y / 4.6}%`;
-function mapView(open) {
-  return `<article class="mapCard"><h2>Operations map <button data-action="expand" aria-label="Toggle full map">${icon("expand")}</button></h2>
- <div class="map"><div id="terrain" style="transform:scale(${zoom})">${art}
- ${zones.map(([name, x, y]) => `<span style="${coords(x, y)}">${name}</span>`).join("")}
- ${state.teams
-   .filter((t) => !t.busy && t.capacity)
-   .map(
-     (t) =>
-       `<button title="${t.name}" data-team="${t.id}" class="base" style="${coords(t.x, t.y)}">${icon(t.need === "Shelter" ? "house" : "warehouse")}</button>`,
-   )
-   .join("")}
- ${open
-   .map((r, i) => {
-     const [, x, y] = zones[r.zone],
-       n = open.slice(0, i).filter((a) => a.zone === r.zone).length;
-     return `<button class="marker ${r.priority}" data-request="${r.id}" title="${escape(r.title)}" style="${coords(x + (n % 4) * 42, y - Math.floor(n / 4) * 45)}">${typeIcon(r.need)}</button>`;
-   })
-   .join("")}</div>
- <button class="weather" data-action="weather">${icon("cloud-snow")} −10°C <span>Snow</span></button><div class="zoom"><button data-action="plus" aria-label="Zoom in">${icon("plus")}</button><button data-action="minus" aria-label="Zoom out">${icon("minus")}</button></div></div>
- <div class="legend">${priorities
-   .slice(0, 3)
-   .map((p) => `<span class="${p}"><b></b>${p}</span>`)
-   .join(
-     "",
-   )}<span class="Low"><b></b>Low</span><span class="baseKey">${icon("warehouse")}Available base</span></div></article>`;
+function mapView(open, risk) {
+  const worst = risk[0];
+  return `<article class="mapCard${expanded ? " expanded" : ""}"><h2>${t("Operations map · Pune")} <button data-action="expand" aria-label="${expanded ? t("Exit full screen map") : t("Full screen map")}" aria-pressed="${expanded}">${icon(expanded ? "shrink" : "expand")}</button></h2>
+ <div class="map"><div id="mapSlot"></div><button class="weather" data-action="weather">${icon("thermometer-snowflake")} ${t("{n}°C low", { n: worst.weather.low })} <span>${t(worst.weather.condition.split(" · ")[0])} · ${zoneName(worst.zone)}</span></button></div>
+ <div class="legend">${priorities.map((p) => `<span class="${p}"><b></b>${t(p)}</span>`).join("")}<span>${icon("warehouse")}${t("Available base")}</span><span class="riskKey"><b></b>${t("Vulnerable area")}</span></div></article>`;
 }
-function report() {
-  const { requests: r, teams } = state;
-  return [
-    "North Valley · Simulation · " + new Date().toLocaleString(),
-    ...statuses.map(
-      (s) => s + " requests — " + r.filter((a) => a.status === s).length,
-    ),
-    "Available teams — " + teams.filter((t) => !t.busy && t.capacity).length,
-    "",
-    "OPEN REQUESTS",
-    ...r
-      .filter((a) => a.status !== "Resolved")
-      .map(
-        (a) =>
-          `#${a.id} · ${a.priority} · ${zones[a.zone][0]} · ${a.title} · ${teams[a.team]?.name || "Needs review"}`,
-      ),
-    "",
-    "SIMULATED WEATHER",
-    ...zones.map(
-      ([name, , , temp, condition]) =>
-        name + " · " + temp + "°C · " + condition,
-    ),
-    "",
-    "ACTIVITY",
-    ...state.events.map((e) => timestamp(e.at) + " · " + e.message),
-  ].join("\n");
+// One Leaflet map for the page's lifetime; each redraw moves it into the new
+// slot and replaces its layers, so pan/zoom survive live updates.
+let leaf, mapEl, layers, colors;
+function mountMap(open, risk) {
+  const slot = $("#mapSlot");
+  if (!slot) return;
+  if (!leaf) {
+    mapEl = document.createElement("div");
+    mapEl.className = "leaf";
+    // Set before L.map: Leaflet forces position:relative on a container it sees as static.
+    mapEl.style.cssText = "position:absolute;inset:0";
+    leaf = L.map(mapEl, { scrollWheelZoom: false, zoomSnap: 0.5 }).setView([18.54, 73.85], 11.5);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(leaf);
+    layers = L.layerGroup().addTo(leaf);
+    colors = { Severe: "#d92d42", Elevated: "#c25e00" };
+  }
+  slot.replaceWith(mapEl);
+  layers.clearLayers();
+  const add = (marker, label) => {
+    marker.addTo(layers);
+    marker.getElement()?.setAttribute("aria-label", label);
+    return marker;
+  };
+  for (const v of risk)
+    if (v.level !== "Normal")
+      L.circleMarker([zones[v.zone][1], zones[v.zone][2]], {
+        radius: v.level === "Severe" ? 46 : 36,
+        stroke: false,
+        fillColor: colors[v.level],
+        fillOpacity: 0.2,
+        interactive: false,
+      }).addTo(layers);
+  zones.forEach(([, lat, lng], i) =>
+    L.marker([lat, lng], {
+      icon: L.divIcon({ className: "zoneLabel", html: `<span>${zoneName(i)} · ${weatherAt(state, i).temp}°</span>`, iconSize: [0, 0] }),
+      interactive: false,
+      keyboard: false,
+    }).addTo(layers),
+  );
+  for (const tm of state.teams.filter((tm) => !tm.busy && tm.capacity))
+    add(
+      L.marker([tm.lat, tm.lng], {
+        icon: L.divIcon({ className: "", html: `<span class="pinBase">${icon(tm.need === "Shelter" ? "house" : "warehouse")}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }),
+        title: tm.name,
+      }).on("click", () => showTeam(tm.id)),
+      t("Base") + ": " + tm.name,
+    );
+  open.forEach((r, i) => {
+    const n = open.slice(0, i).filter((a) => a.zone === r.zone).length,
+      angle = n * 2.1,
+      d = n ? 0.006 + 0.003 * Math.floor(n / 3) : 0;
+    add(
+      L.marker([zones[r.zone][1] + d * Math.sin(angle), zones[r.zone][2] + d * Math.cos(angle)], {
+        icon: L.divIcon({ className: "", html: `<span class="pin ${r.priority}">${typeIcon(r.need)}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
+        title: r.title,
+        riseOnHover: true,
+        zIndexOffset: 1000 - priorities.indexOf(r.priority) * 100,
+      }).on("click", () => detail(r.id)),
+      `${t(r.priority)}: ${r.title}, ${zoneName(r.zone)}`,
+    );
+  });
+  requestAnimationFrame(() => {
+    leaf.invalidateSize();
+    // First time the map has a real size: frame every Pune area once.
+    if (!leaf.framed && mapEl.clientHeight) {
+      leaf.fitBounds(zones.map(([, lat, lng]) => [lat, lng]), { padding: [36, 36] });
+      leaf.framed = true;
+    }
+  });
 }
-function draw() {
-  const { requests: r, teams } = state;
-  const open = r.filter((a) => a.status !== "Resolved"),
+const forecastFor = (zone) => state.forecast?.zones?.[zone];
+function regions(risk, limit = 7) {
+  return risk
+    .slice(0, limit)
+    .map((v) => {
+      const extra = v.reasons.filter((r) => !/°C|wind|fog|rain|drizzle|thunder|overcast|cloud|clear/i.test(r));
+      const f = forecastFor(v.zone);
+      return `<div class="region"><div><strong>${zoneName(v.zone)}</strong><small>${t("Now {temp}°C · next 24 h low {low}°C", { temp: v.weather.temp, low: v.weather.low })} · ${t(v.weather.condition.split(" · ")[0])}${v.weather.wind > 15 ? " · " + t("wind {n} km/h", { n: v.weather.wind }) : ""}</small>${extra.length ? `<small>${escape(extra.join(" · "))}</small>` : ""}${f != null ? `<small class="forecast">${icon("trending-up")} ${t("Forecast: ~{n} requests in the next 24 h", { n: f.toFixed(1) })}</small>` : ""}</div><div class="right"><span class="tag ${v.level}">${t(v.level)}</span><div class="meter ${v.level}" role="meter" aria-valuenow="${v.score}" aria-valuemin="0" aria-valuemax="100" aria-label="${zoneName(v.zone)} ${t("vulnerability score")}"><b style="width:${v.score}%"></b></div><small>${v.score}/100</small></div></div>`;
+    })
+    .join("");
+}
+function briefingCard(full) {
+  const b = state.briefing;
+  return `<article class="briefing"><h2>${icon("sparkles")} ${t("Situation briefing")} <button data-action="briefing">${icon("refresh-cw")}<span> ${b ? t("Regenerate") : t("Generate")}</span></button></h2>${
+    b
+      ? `<pre>${escape(full ? b.text : b.text.split("\n").slice(0, 4).join("\n"))}</pre><small class="meta">${escape(b.source)} · ${timestamp(b.at)}${b.s3 ? " · " + t("saved to") + " " + escape(b.s3) : ""}</small>`
+      : `<p>${t("Generate a briefing covering status, vulnerable regions, resource gaps and next actions.")} ${state.services?.bedrock ? t("Written by Amazon Bedrock.") : t("Uses the rule-based summary (Bedrock not configured).")}</p>`
+  }</article>`;
+}
+
+// ---- Coordinator views ----
+function overview() {
+  const r = state.requests,
+    open = r.filter((a) => a.status !== "Resolved"),
+    risk = vulnerability(state),
     pending = open
       .filter((a) => a.status === "Pending")
-      .sort(
-        (a, b) =>
-          priorities.indexOf(a.priority) - priorities.indexOf(b.priority),
-      );
+      .sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority));
+  const stats = [
+    ["Active requests", open.length, "clipboard-list", "Active"],
+    ["Critical", open.filter((a) => a.priority === "Critical").length, "triangle-alert", "Critical"],
+    ["Awaiting review", pending.length, "clock-3", "Pending"],
+    ["Vulnerable zones", risk.filter((v) => v.level !== "Normal").length, "thermometer-snowflake", null],
+  ];
+  return `${scenarioBanner()}<div class="stats">${stats
+    .map(
+      ([name, value, symbol, f]) =>
+        `<button ${f ? `data-filter="${f}"` : 'data-action="weather"'}><b>${icon(symbol)}</b><div>${t(name)}<strong>${value}</strong></div></button>`,
+    )
+    .join("")}</div>
+ <div class="grid"><article><h2>${t("Review queue")} <span>${pending.length}</span><button data-action="plan" class="ghost"${pending.length ? "" : " disabled"}>${icon("wand-sparkles")} ${t("Auto-plan")}</button><button data-filter="All">${t("View all")} ${icon("arrow-right")}</button></h2>${pending.slice(0, 5).map(row).join("") || `<p class="empty">${t("No pending requests. New requests appear here for review.")}</p>`}</article>${mapView(open, risk)}</div>
+ <div class="grid two"><article><h2>${icon("shield-alert")} ${t("Vulnerable areas")} <button data-action="scenario" class="ghost">${icon("cloud-fog")} ${state.scenario?.coldWave ? t("End cold wave") : t("Simulate cold wave")}</button><button data-action="weather">${t("Weather")} ${icon("arrow-right")}</button></h2>${regions(risk, 4)}</article>${briefingCard(false)}</div>`;
+}
+function scenarioBanner() {
+  return state.scenario?.coldWave
+    ? `<div class="banner" role="status">${icon("thermometer-snowflake")}<span><b>${t("Cold wave scenario on.")}</b> ${t("Temperatures are shown {n}°C below live Open-Meteo readings for this exercise.", { n: COLD_WAVE_DROP })}</span>${role === "coordinator" ? `<button data-action="scenario">${t("End scenario")}</button>` : ""}</div>`
+    : "";
+}
+function requestLog() {
+  const list = state.requests.filter(
+    (a) =>
+      filter === "All" ||
+      a.status === filter ||
+      (filter === "Active" && a.status !== "Resolved") ||
+      (filter === "Critical" && a.status !== "Resolved" && a.priority === "Critical"),
+  );
+  return `<article><h2>${t("Request log")}<select aria-label="${t("Filter requests")}" id="filter">${options(["All", "Active", "Critical", ...statuses], filter)}</select></h2>${list.map(row).join("") || `<p class="empty">${t("No matching requests")}</p>`}</article>`;
+}
+function resources() {
+  const byNeed = needs.map((need) => {
+    const teams = state.teams.filter((tm) => tm.need === need);
+    const free = teams.filter((tm) => !tm.busy && tm.capacity);
+    const demand = state.requests.filter((r) => r.status === "Pending" && r.need === need).reduce((s, r) => s + r.quantity, 0);
+    return `<div class="supply"><b class="type ${need}">${typeIcon(need)}</b><div><strong>${t(need)}</strong><small>${t("{free}/{all} teams free · {cap} {unit} free capacity · {demand} awaiting review", { free: free.length, all: teams.length, cap: free.reduce((s, tm) => s + tm.capacity, 0), unit: unit(need, 2), demand })}</small></div></div>`;
+  });
+  return `<article class="supplyCard"><h2>${icon("route")} ${t("Capacity vs demand")}</h2>${byNeed.join("")}</article><div class="teams">${state.teams
+    .map(
+      (tm) =>
+        `<article><h2>${typeIcon(tm.need)}${tm.name}</h2><p>${t(tm.need)} · ${t("Capacity")} ${tm.capacity} ${unit(tm.need, 2)}</p><p><span class="status ${tm.busy ? "busy" : tm.capacity ? "free" : "out"}">${tm.busy ? t("Assigned to #{id}", { id: tm.busy }) : tm.capacity ? t("Available") : t("Depleted")}</span></p></article>`,
+    )
+    .join("")}</div>`;
+}
+// History and charts from the request log (newest 100 events are also kept server-side).
+function insights() {
+  const r = state.requests;
+  const median = (list) => {
+    if (!list.length) return null;
+    const s = [...list].sort((a, b) => a - b);
+    return s[Math.floor(s.length / 2)];
+  };
+  const toAssign = median(r.filter((a) => a.assignedAt).map((a) => a.assignedAt - a.created));
+  const toResolve = median(r.filter((a) => a.resolvedAt).map((a) => a.resolvedAt - a.created));
+  const dayKey = (at) => new Date(at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const days = [...Array(7)].map((_, i) => {
+    const at = Date.now() - (6 - i) * 86400000;
+    return { key: dayKey(at), label: new Date(at).toLocaleDateString(locale(), { weekday: "short", timeZone: "Asia/Kolkata" }) };
+  });
+  const perDay = days.map((d) => r.filter((a) => dayKey(a.created) === d.key).length);
+  const maxDay = Math.max(1, ...perDay);
+  const byNeed = needs.map((n) => [n, r.filter((a) => a.need === n).length]);
+  const maxNeed = Math.max(1, ...byNeed.map(([, c]) => c));
+  const byZone = zones.map((_, i) => [i, r.filter((a) => a.zone === i && a.status !== "Resolved").length]).sort((a, b) => b[1] - a[1]);
+  const maxZone = Math.max(1, ...byZone.map(([, c]) => c));
+  const f = state.forecast;
+  const maxF = f ? Math.max(1, ...f.zones) : 1;
+  const bar = (label, value, max, cls = "") =>
+    `<div class="bar ${cls}"><span>${label}</span><b><i style="width:${(value / max) * 100}%"></i></b><em>${value}</em></div>`;
+  const kpis = [
+    ["Requests in the last 7 days", perDay.reduce((a, b) => a + b, 0)],
+    ["Median time to assign", toAssign == null ? "—" : minutes(toAssign)],
+    ["Median time to resolve", toResolve == null ? "—" : minutes(toResolve)],
+    ["Resolved", r.filter((a) => a.status === "Resolved").length + " / " + r.length],
+  ];
+  return `<div class="stats kpis">${kpis.map(([k, v]) => `<div class="kpi">${t(k)}<strong>${v}</strong></div>`).join("")}</div>
+ <div class="grid two"><article><h2>${icon("chart-column")} ${t("Requests per day")}</h2><div class="columns" role="img" aria-label="${t("Requests per day")}: ${perDay.join(", ")}">${perDay
+   .map((c, i) => `<div><em>${c}</em><b style="height:${(c / maxDay) * 100}%"></b><span>${days[i].label}</span></div>`)
+   .join("")}</div></article>
+ <article><h2>${icon("boxes")} ${t("Requests by resource")}</h2><div class="bars">${byNeed.map(([n, c]) => bar(t(n), c, maxNeed, n)).join("")}</div></article></div>
+ <div class="grid two"><article><h2>${icon("map-pin")} ${t("Open requests by area")}</h2><div class="bars">${byZone.map(([i, c]) => bar(zoneName(i), c, maxZone)).join("")}</div></article>
+ <article><h2>${icon("trending-up")} ${t("Demand forecast · next 24 h")}</h2>${
+   f
+     ? `<div class="bars">${f.zones
+         .map((v, i) => [i, v])
+         .sort((a, b) => b[1] - a[1])
+         .map(([i, v]) => bar(zoneName(i), v, maxF, "fc"))
+         .join("")}</div><small class="meta">${escape(f.source)} · ${timestamp(f.at)}${f.coldWave ? " · " + t("cold wave scenario") : ""}</small>`
+     : `<p>${t("The SageMaker forecast appears here once the endpoint is configured.")}</p>`
+ }</article></div>`;
+}
+function reports() {
+  return `${briefingCard(true)}<article class="reportCard"><h2>${icon("file-text")} ${t("Situation report")}<button data-action="download">${icon("download")} ${t("Download")}</button></h2><pre>${escape(situationReport(state))}</pre></article>`;
+}
+
+// ---- Field team views ----
+function areaAlert(team) {
+  const zone = homeZone(team);
+  const v = vulnerability(state).find((x) => x.zone === zone);
+  return v.level === "Normal"
+    ? ""
+    : `<div class="banner alert" role="status">${icon("siren")}<span><b>${t("Weather alert for your area: {area} is {level}.", { area: zoneName(zone), level: t(v.level) })}</b> ${escape(v.reasons.join(" · "))}</span></div>`;
+}
+function assignments() {
+  const team = state.teams[teamId];
+  if (!team) return `<article><p class="empty">${t("Your account is not linked to a team. Ask the coordinator.")}</p></article>`;
+  const mine = state.requests.filter((r) => r.team === teamId && r.status === "Assigned");
+  const done = state.requests.filter((r) => r.team === teamId && r.status === "Resolved").length;
+  return `${areaAlert(team)}<article><h2>${typeIcon(team.need)} ${team.name} <span>${t(team.need)}</span></h2><p>${t("Capacity")} ${team.capacity} ${unit(team.need, 2)} · ${t("{n} completed", { n: done })} · ${team.busy ? t("On assignment") : t("Available for dispatch")}</p></article>
+ ${
+   mine
+     .map((r) => {
+       const w = weatherAt(state, r.zone);
+       const road = state.travel?.min?.[team.id]?.[r.zone];
+       return `<article class="job"><h2>#${r.id} ${escape(r.title)} <span class="tag ${r.priority}">${t(r.priority)}</span></h2><div class="body"><p>${zoneName(r.zone)} · ${r.quantity} ${unit(r.need, r.quantity)} · ${t("{temp}°C now, low {low}°C", { temp: w.temp, low: w.low })}, ${t(w.condition.split(" · ")[0])}${road != null ? " · " + t("about {n} min by road", { n: road }) : ""}</p><p>${escape(r.description) || t("No description")}</p>${r.transcript ? `<p><small>${t("Voice note")}</small>${escape(r.transcript)}</p>` : ""}<button class="primary" data-resolve="${r.id}">${icon("circle-check")} ${t("Mark resolved")}</button><p role="alert"></p></div></article>`;
+     })
+     .join("") || `<article><p class="empty">${t("No active assignments. The coordinator will dispatch you from the review queue.")}</p></article>`
+ }`;
+}
+function weatherPage() {
+  const team = state.teams[teamId];
+  return `${scenarioBanner()}${team ? areaAlert(team) : ""}<article><h2>${icon("shield-alert")} ${t("Vulnerable areas")}</h2>${regions(vulnerability(state))}</article>`;
+}
+
+// ---- Public views ----
+function requestHelp() {
+  return `<article class="intake"><h2>${icon("megaphone")} ${t("Request help")}</h2><div class="body">${intakeForm()}</div></article>`;
+}
+function myRequests() {
+  const list = state.requests;
+  const code = (r) => codes().find((c) => c.startsWith(r.id + "-"));
+  return `<article><h2>${t("My requests")}</h2>${
+    list
+      .map(
+        (r) =>
+          `<div class="row static"><b class="type ${r.need}">${typeIcon(r.need)}</b><div><strong>${escape(r.title)}</strong><small>#${r.id} · ${zoneName(r.zone)} · ${age(r.created)} · ${t("code")} <code>${escape(code(r))}</code></small></div><div class="right"><span class="status ${r.status === "Resolved" ? "free" : r.status === "Assigned" ? "busy" : "wait"}">${r.status === "Assigned" ? t("Help assigned") + " · " + escape(state.teams[r.team]?.name) : r.status === "Pending" ? t("Being reviewed") : t("Resolved")}</span></div></div>`,
+      )
+      .join("") || `<p class="empty">${t("Requests you submit appear here with live status.")}</p>`
+  }</article>
+ <article><h2>${icon("ticket")} ${t("Track a request from another device")}</h2><form class="body track" id="trackForm" novalidate><label>${t("Tracking code")}<input name="code" placeholder="1050-ab12cd34" autocomplete="off" spellcheck="false"></label><button class="ghost">${t("Add")}</button><p role="alert"></p></form></article>`;
+}
+
+const pages = {
+  coordinator: [overview, requestLog, resources, insights, reports],
+  responder: [assignments, weatherPage],
+  public: [requestHelp, myRequests],
+};
+
+// Keep keyboard focus on the same control across live re-renders.
+const focusKeys = ["page", "filter", "request", "team", "action", "resolve"];
+function focusSelector() {
+  const el = document.activeElement;
+  if (!el?.closest("header, #content")) return null;
+  if (el.id) return "#" + el.id;
+  const key = focusKeys.find((k) => el.dataset?.[k] !== undefined);
+  return key ? `[data-${key}="${el.dataset[key]}"]` : null;
+}
+function chrome() {
+  document.documentElement.lang = lang();
+  $("#lang").innerHTML = languages.map(([code, name]) => `<option value="${code}" ${code === lang() ? "selected" : ""}>${name}</option>`).join("");
+  $(".role").hidden = cloudAuth;
+  $(".role small").textContent = t("View as");
+  for (const o of $("#role").options) o.textContent = t(o.dataset.label);
+  const account = $("#account");
+  account.hidden = !cloudAuth;
+  if (cloudAuth) {
+    const me = state?.me;
+    account.innerHTML = cognito.signedIn()
+      ? `${icon("log-out")}<span>${escape(me?.email || "")}<small>${t(roleNames[me?.role] || "")}</small></span>`
+      : `${icon("log-in")}<span>${t("Staff sign in")}</span>`;
+    account.setAttribute("aria-label", cognito.signedIn() ? t("Sign out") : t("Staff sign in"));
+  }
+  $("[data-action=new]").lastChild.textContent = " " + t("New request");
+  $(".skip").textContent = t("Skip to content");
+  $("footer").innerHTML = t("footer");
+}
+const roleNames = { coordinator: "Coordinator", responder: "Field team", public: "Public reporter" };
+function draw() {
+  const keep = focusSelector();
+  const tabs = views[role];
+  page = Math.min(page, tabs.length - 1);
+  chrome();
   $("nav").innerHTML = tabs
     .map(
-      (name, i) =>
-        `<button data-page="${i}" class="${i === page ? "on" : ""}">${icon(["layout-dashboard", "inbox", "boxes", "chart-no-axes-combined"][i])}${name}</button>`,
+      ([name, symbol], i) =>
+        `<button data-page="${i}" class="${i === page ? "on" : ""}"${i === page ? ' aria-current="page"' : ""}>${icon(symbol)}${t(name)}</button>`,
     )
     .join("");
-  $("h1").textContent = page ? tabs[page] : "Command center";
-  const stats = [
-    ["Active requests", open.length, "clipboard-list"],
-    [
-      "Critical",
-      open.filter((a) => a.priority === "Critical").length,
-      "triangle-alert",
-    ],
-    ["Awaiting review", pending.length, "clock-3"],
-    ["Resolved", r.length - open.length, "circle-check"],
-  ];
-  $("#content").innerHTML = [
-    `<div class="stats">${stats.map(([name, value, symbol], i) => `<button data-filter="${["Active", "Critical", "Pending", "Resolved"][i]}"><b>${icon(symbol)}</b><div>${name}<strong>${value}</strong></div></button>`).join("")}</div>
- <div class="grid"><article><h2>Review queue <span>${pending.length}</span><button data-filter="All">View all ${icon("arrow-right")}</button></h2>${pending.slice(0, 5).map(row).join("") || "<p>No pending requests</p>"}</article>${mapView(open)}</div>
- <article class="strip"><h2>${icon("cloud-snow")} Weather watch <button data-action="weather">All zones ${icon("arrow-right")}</button></h2><p>Blizzard in Cedar Heights · −17°C &nbsp; / &nbsp; Heavy snow in Pine Ridge · −14°C</p></article>`,
-    `<article><h2>Request log<select aria-label="Filter requests" id="filter">${options(["All", "Active", "Critical", ...statuses], filter)}</select></h2>${
-      r
-        .filter(
-          (a) =>
-            filter === "All" ||
-            a.status === filter ||
-            (filter === "Active" && a.status !== "Resolved") ||
-            (filter === "Critical" &&
-              a.status !== "Resolved" &&
-              a.priority === "Critical"),
-        )
-        .map(row)
-        .join("") || "<p>No matching requests</p>"
-    }</article>`,
-    `<div class="teams">${teams.map((t) => `<article><h2>${typeIcon(t.need)}${t.name}</h2><p>${t.need} · Capacity ${t.capacity} ${t.need === "Supplies" ? "kits" : "people"}</p><p>${t.busy ? "Assigned to #" + t.busy : t.capacity ? "Available" : "Depleted"}</p></article>`).join("")}</div>`,
-    `<article><h2>Situation report<button data-action="download">${icon("download")} Download</button></h2><pre>${escape(report())}</pre></article>`,
-  ][page];
+  $("h1").textContent = role === "coordinator" && !page ? t("Command center") : t(tabs[page][0]);
+  $("[data-action=new]").hidden = role !== "coordinator";
+  $("[data-action=events]").hidden = role === "public";
+  const lastSeen = store.get("seen-" + role, 0),
+    unread = state.events.filter((e) => e.seq > lastSeen).length;
+  $("#badge").textContent = unread > 9 ? "9+" : unread;
+  $("#badge").hidden = !unread;
+  $("[data-action=events]").setAttribute("aria-label", t("Notifications") + (unread ? ", " + t("{n} unread", { n: unread }) : ""));
+  $("#teamPick").hidden = role !== "responder" || cloudAuth;
+  $("#teamPick").innerHTML = state.teams
+    .map((tm) => `<option value="${tm.id}" ${tm.id === teamId ? "selected" : ""}>${tm.name}</option>`)
+    .join("");
+  const formOpen = role === "public" && page === 0 && $("#content form");
+  if (!formOpen) $("#content").innerHTML = pages[role][page]();
   if ($("#filter"))
     $("#filter").onchange = (e) => {
       filter = e.target.value;
       draw();
     };
+  if ($("#trackForm")) bindTrack($("#trackForm"));
+  if (role === "public" && page === 0 && !formOpen) bindIntake($("#content"));
+  if (role === "coordinator" && page === 0) mountMap(state.requests.filter((a) => a.status !== "Resolved"), vulnerability(state));
   createIcons({ icons });
+  if (keep) document.querySelector(keep)?.focus({ preventScroll: true });
 }
+
 function show(title, body) {
-  modal.innerHTML = `<h2>${title}<button data-action="close" aria-label="Close">${icon("x")}</button></h2><div class="body">${body}<p role="alert"></p></div>`;
+  modal.setAttribute("aria-labelledby", "dialog-title");
+  modal.innerHTML = `<h2 id="dialog-title">${title}<button data-action="close" aria-label="${t("Close")}">${icon("x")}</button></h2><div class="body">${body}<p role="alert"></p></div>`;
   createIcons({ icons, root: modal });
   if (!modal.open) modal.showModal();
 }
-async function post(path, payload) {
-  const button = modal.querySelector(".primary");
-  button.disabled = true;
+async function post(path, payload, root = modal) {
+  const button = $(".primary", root);
+  if (button) {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+  }
+  const alert = $("[role=alert]", root);
+  if (alert) alert.textContent = "";
   try {
-    const res = await fetch("/api/" + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw Error((await res.json()).error);
-    modal.close();
+    const result = await api(path, payload);
+    if (root === modal) modal.close();
+    return result;
   } catch (e) {
-    modal.querySelector("[role=alert]").textContent = e.message;
-    button.disabled = false;
+    if (alert) alert.textContent = e.message;
+    return null;
+  } finally {
+    if (button?.isConnected) {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+    }
   }
 }
-function intake() {
-  show(
-    "New request",
-    `<form><label>Short title<input name="title" maxlength="80" required placeholder="What is needed?"></label>
- <label>Zone<select name="zone">${zones.map(([n], i) => `<option value="${i}">${n}</option>`).join("")}</select></label>
- <label>People or supply kits<input name="quantity" type="number" min="1" max="500" required value="1"></label>
- <label>Description<textarea name="description" maxlength="1200" rows="3"></textarea></label>
- <label>Image or voice recording · up to 3 MB<input type="file" accept="image/png,image/jpeg,image/webp,audio/*"></label>
- <small>Use fictional data only. ${state.bedrock ? "Text is sent to Amazon Bedrock." : "Local keywords suggest urgency."} Attachments are for coordinator review.</small>
- <button class="primary">Submit for review</button></form>`,
-  );
-  modal.querySelector("form").onsubmit = async (e) => {
+
+// ---- Tracking codes (follow a request from any device) ----
+function bindTrack(form) {
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    const input = Object.fromEntries(new FormData(e.target));
-    const file = e.target.querySelector("[type=file]").files[0];
-    if (file) {
-      if (file.size > 3000000) {
-        modal.querySelector("[role=alert]").textContent =
-          "Choose a file under 3 MB";
-        return;
-      }
-      input.media = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
+    const code = form.code.value.trim().toLowerCase();
+    const alert = $("[role=alert]", form);
+    if (!/^\d{1,9}-[a-f0-9]{8}$/.test(code)) {
+      form.code.setAttribute("aria-invalid", "true");
+      alert.textContent = t("Enter a code like 1050-ab12cd34");
+      return form.code.focus();
     }
-    post("request", { ...input, zone: +input.zone, quantity: +input.quantity });
+    store.set("codes", [code, ...codes().filter((c) => c !== code)].slice(0, 50));
+    await refresh();
+    if (!state.requests.some((r) => code.startsWith(r.id + "-"))) {
+      store.set("codes", codes().filter((c) => c !== code));
+      $("#trackForm [role=alert]").textContent = t("No request matches that code");
+    } else notify(t("Request added to My requests"));
   };
 }
+
+// ---- Intake: text, photo and voice ----
+function intakeForm() {
+  return `<form novalidate><label>${t("Short title")} <em aria-hidden="true">*</em><input name="title" maxlength="80" required placeholder="${t("e.g. Elderly neighbour without heat")}" autocomplete="off"></label>
+ <div class="pair"><label>${t("Zone")}<select name="zone">${zones.map((_, i) => `<option value="${i}">${zoneName(i)}</option>`).join("")}</select></label>
+ <label>${t("People or kits")} <em aria-hidden="true">*</em><input name="quantity" type="number" inputmode="numeric" min="1" max="500" required value="1"></label></div>
+ <label>${t("Description")}<textarea name="description" maxlength="1200" rows="3" placeholder="${t("Where exactly, who is affected, what is needed")}"></textarea></label>
+ <fieldset class="voice"><legend>${t("Voice note")} <small>${t("optional · up to 60 s")}</small></legend>
+ <div class="recRow"><button type="button" class="ghost" id="rec">${icon("mic")}<span>${t("Record")}</span></button><span id="recStatus" role="status"></span></div>
+ <audio controls hidden></audio>
+ <label class="tx" hidden>${t("Transcript")} <small>${t("edit if needed")}</small><textarea name="transcript" maxlength="2000" rows="2"></textarea></label></fieldset>
+ <label>${t("Photo")} <small>${t("optional · PNG, JPEG or WebP")}</small><input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
+ <img class="preview" alt="${t("Selected photo preview")}" hidden>
+ <small class="note">${t("Training simulation: use fictional details only.")} ${
+   state.services?.bedrock ? t("Text and photo are analysed by Amazon Bedrock.") : t("Local keyword rules suggest urgency.")
+ }${state.services?.transcribe ? " " + t("Voice notes are transcribed by Amazon Transcribe.") : ""} ${t("A coordinator reviews every request.")}</small>
+ <button class="primary">${icon("send")} ${t("Submit for review")}</button><p role="alert"></p></form>`;
+}
+const toDataUrl = (blob) =>
+  new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(blob);
+  });
+function bindIntake(root) {
+  const form = $("form", root),
+    alert = $("form [role=alert]", root) || $("[role=alert]", root),
+    rec = $("#rec", root),
+    status = $("#recStatus", root),
+    player = $("audio", root),
+    tx = $(".tx", root),
+    preview = $(".preview", root);
+  let audio = null,
+    recorder,
+    speech,
+    timer;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!window.MediaRecorder || !navigator.mediaDevices) {
+    rec.disabled = true;
+    status.textContent = t("Recording is not supported in this browser");
+  }
+  rec.onclick = async () => {
+    if (recorder?.state === "recording") return recorder.stop();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      status.textContent = t("Microphone blocked. Allow access or type the details instead.");
+      return;
+    }
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    recorder.onstop = async () => {
+      clearInterval(timer);
+      speech?.stop();
+      stream.getTracks().forEach((tr) => tr.stop());
+      const blob = new Blob(chunks, { type: recorder.mimeType });
+      audio = await toDataUrl(blob);
+      player.src = URL.createObjectURL(blob);
+      player.hidden = false;
+      tx.hidden = false;
+      rec.classList.remove("live");
+      $("span", rec).textContent = t("Record again");
+      status.textContent = t("Voice note ready") + (SR ? "" : " · " + t("it will be transcribed after you submit"));
+    };
+    recorder.start();
+    const started = Date.now();
+    rec.classList.add("live");
+    $("span", rec).textContent = t("Stop");
+    status.textContent = t("Recording") + " 0:00";
+    timer = setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      status.textContent = `${t("Recording")} 0:${String(s).padStart(2, "0")}`;
+      if (s >= 60) recorder.stop();
+    }, 500);
+    if (SR) {
+      // Live captions while recording; the server may replace them with Amazon Transcribe.
+      speech = new SR();
+      speech.continuous = true;
+      speech.interimResults = true;
+      speech.lang = locale();
+      const base = form.transcript.value.trim();
+      speech.onresult = (e) => {
+        tx.hidden = false;
+        form.transcript.value = (base + " " + [...e.results].map((r) => r[0].transcript).join(" ")).trim();
+      };
+      speech.onerror = () => {};
+      try {
+        speech.start();
+      } catch {}
+    }
+  };
+  form.photo.onchange = () => {
+    const f = form.photo.files[0];
+    preview.hidden = !f;
+    if (f) preview.src = URL.createObjectURL(f);
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const title = form.title.value.trim(),
+      quantity = +form.quantity.value;
+    const problems = [];
+    if (!title) problems.push([form.title, t("Enter a short title")]);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) problems.push([form.quantity, t("Enter a whole number from 1 to 500")]);
+    for (const el of form.querySelectorAll("[aria-invalid]")) el.removeAttribute("aria-invalid");
+    if (problems.length) {
+      for (const [el] of problems) el.setAttribute("aria-invalid", "true");
+      alert.textContent = problems.map(([, m]) => m).join(". ");
+      problems[0][0].focus();
+      return;
+    }
+    const photo = form.photo.files[0];
+    if ((photo?.size || 0) + (audio?.length || 0) * 0.75 > 3000000) {
+      alert.textContent = t("Photo and voice note together must be under 3 MB. Choose a smaller photo or record a shorter note.");
+      return;
+    }
+    if (recorder?.state === "recording") recorder.stop();
+    const result = await post(
+      "request",
+      {
+        title,
+        quantity,
+        zone: +form.zone.value,
+        description: form.description.value,
+        transcript: form.transcript.value,
+        image: photo ? await toDataUrl(photo) : undefined,
+        audio: audio || undefined,
+      },
+      root,
+    );
+    if (!result) return;
+    if (role === "public") {
+      store.set("codes", [result.code, ...codes()].slice(0, 50));
+      form.reset();
+      audio = null;
+      player.hidden = tx.hidden = preview.hidden = true;
+      status.textContent = "";
+      alert.textContent = "";
+      notify(t("Request #{id} received. Your tracking code is {code}.", { id: result.id, code: result.code }));
+      page = 1;
+      $("#content").innerHTML = "";
+      await refresh();
+    } else notify(t("#{id} added · suggested {p} {n}", { id: result.id, p: t(result.priority), n: t(result.need) }));
+  };
+}
+function intake() {
+  show(t("New request"), intakeForm());
+  bindIntake(modal);
+}
+
+// ---- Review & dispatch ----
+const travelLabel = (m) =>
+  m.minutes != null ? t("{min} min · {km} km by road", { min: m.minutes, km: m.distance.toFixed(1) }) : t("{km} km", { km: m.distance.toFixed(1) });
 function detail(id) {
   const r = state.requests.find((a) => a.id === id);
+  if (!r) return;
+  const canReview = role === "coordinator";
   show(
-    "Request #" + id,
-    `<h3>${escape(r.title)}</h3><small>${zones[r.zone][0]} · Quantity ${r.quantity} · ${r.status}</small><p>${escape(r.description)}</p><div id="media"></div>` +
-      (r.status === "Pending"
-        ? `<small>${r.source} · Confirm before assigning</small>
- <label>Urgency<select id="priority">${options(priorities, r.priority)}</select></label><label>Resource needed<select id="need">${options(needs, r.need)}</select></label>
- <label>Available teams by distance<select id="match"></select></label><button class="primary" id="assign">Confirm & assign</button>`
-        : `<p>${r.priority} · ${state.teams[r.team].name}</p>${r.status === "Assigned" ? '<button class="primary" id="resolve">Mark resolved</button>' : ""}`),
+    t("Request #{id}", { id }),
+    `<h3>${escape(r.title)}</h3><small>${zoneName(r.zone)} · ${r.quantity} ${unit(r.need, r.quantity)} · ${t(r.status)} · ${age(r.created)}</small><p>${escape(r.description) || t("No description")}</p>
+ ${r.transcript || r.transcriptStatus ? `<div class="aside"><small>${icon("mic")} ${escape(r.transcriptSource || t("Voice note"))}</small><p>${escape(r.transcript || t(r.transcriptStatus))}</p></div>` : ""}
+ <div id="media"></div>
+ <div class="aside ai"><small>${icon("sparkles")} ${escape(r.source)}</small><p>${t("Suggested")} <b>${t(r.priority)}</b> · <b>${t(r.need)}</b>${r.rationale ? " — " + escape(r.rationale) : ""}</p></div>` +
+      (r.status === "Pending" && canReview
+        ? `<label>${t("Urgency")}<select id="priority">${options(priorities, r.priority)}</select></label><label>${t("Resource needed")}<select id="need">${options(needs, r.need)}</select></label>
+ <label>${state.travel ? t("Available teams by drive time") : t("Available teams by distance")}<select id="match"></select></label><button class="primary" id="assign">${t("Confirm & assign")}</button>`
+        : r.status !== "Pending"
+          ? `<p>${t(r.priority)} · ${escape(state.teams[r.team]?.name)}</p>${r.status === "Assigned" && canReview ? `<button class="primary" id="resolve">${t("Mark resolved")}</button>` : ""}`
+          : ""),
   );
-  if (r.attached) {
-    const el = $("#media");
-    fetch("/api/media/" + id)
-      .then((res) => res.json())
-      .then((src) => {
-        const tag = document.createElement(
-          src.startsWith("data:image") ? "img" : "audio",
-        );
-        tag.src = src;
-        tag.controls = true;
-        el.append(tag);
-      });
-  }
-  if ($("#resolve"))
-    $("#resolve").onclick = () => post("change", { action: "resolve", id });
+  if (r.attached?.image || r.attached?.audio)
+    api("media/" + id).then((m) => {
+      const el = $("#media");
+      if (!m || !el) return;
+      if (m.image) el.insertAdjacentHTML("beforeend", `<img src="${escape(m.image)}" alt="${t("Photo attached to request #{id}", { id })}">`);
+      if (m.audio) el.insertAdjacentHTML("beforeend", `<audio controls src="${escape(m.audio)}" aria-label="${t("Voice note for request #{id}", { id })}"></audio>`);
+    });
+  if ($("#resolve")) $("#resolve").onclick = () => post("change", { action: "resolve", id });
   if (!$("#need")) return;
-  function refresh() {
+  function refreshMatches() {
     const choices = matches(state, r.zone, $("#need").value, r.quantity);
     $("#match").innerHTML =
       choices
-        .map(
-          (t) =>
-            `<option value="${t.id}">${t.name} · ${t.distance.toFixed(1)} km · capacity ${t.capacity}</option>`,
-        )
-        .join("") || "<option>No available team with capacity</option>";
+        .map((m) => `<option value="${m.id}">${m.name} · ${travelLabel(m)} · ${t("capacity")} ${m.capacity}</option>`)
+        .join("") || `<option>${t("No available team with capacity")}</option>`;
     $("#assign").disabled = !choices.length;
   }
-  $("#need").onchange = refresh;
-  refresh();
+  $("#need").onchange = refreshMatches;
+  refreshMatches();
   $("#assign").onclick = () =>
-    post("change", {
-      action: "assign",
-      id,
-      priority: $("#priority").value,
-      need: $("#need").value,
-      team: +$("#match").value,
-    });
+    post("change", { action: "assign", id, priority: $("#priority").value, need: $("#need").value, team: +$("#match").value });
 }
-document.onclick = (e) => {
+function showTeam(id) {
+  const tm = state.teams[id];
+  show(tm.name, `<p>${t(tm.need)} · ${t("Capacity")} ${tm.capacity} ${unit(tm.need, 2)}</p><p>${t("Available for assignment during request review.")}</p>`);
+}
+function planDialog() {
+  const { proposals, unmatched } = plan(state);
+  const req = (id) => state.requests.find((r) => r.id === id);
+  const total = proposals.reduce((s, p) => s + p.distance, 0);
+  const drive = proposals.every((p) => p.minutes != null) ? proposals.reduce((s, p) => s + p.minutes, 0) : null;
+  show(
+    t("Suggested dispatch plan"),
+    `<p class="lead">${t("Most urgent first, then most vulnerable zone, then oldest. Each request gets the nearest free team that can cover it. Nothing is dispatched until you approve.")}</p>
+ <form id="planForm">${proposals
+   .map((p) => {
+     const r = req(p.id);
+     return `<label class="check"><input type="checkbox" value="${p.id}:${p.team}" checked><span><strong>#${r.id} ${escape(r.title)} <span class="tag ${r.priority}">${t(r.priority)}</span></strong><small>${zoneName(r.zone)} → ${escape(state.teams[p.team].name)} · ${travelLabel(p)}</small></span></label>`;
+   })
+   .join("")}
+ ${unmatched.length ? `<div class="aside warn"><small>${icon("triangle-alert")} ${t("Needs manual attention")}</small>${unmatched.map((u) => `<p>#${u.id} ${escape(req(u.id).title)} — ${escape(u.reason)}</p>`).join("")}</div>` : ""}
+ ${proposals.length ? `<small class="note">${t("{n} assignments · {km} km total travel", { n: proposals.length, km: total.toFixed(1) })}${drive != null ? " · " + t("{min} min total drive time", { min: drive }) : ""}</small><button class="primary">${t("Approve selected")}</button>` : `<p class="empty">${t("No request can be covered with the teams free right now.")}</p>`}</form>`,
+  );
+  const form = $("#planForm");
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const items = [...form.querySelectorAll("input:checked")].map((i) => {
+      const [id, team] = i.value.split(":").map(Number);
+      return { id, team };
+    });
+    if (!items.length) return ($("[role=alert]", modal).textContent = t("Select at least one assignment"));
+    post("change", { action: "plan", items }).then((ok) => ok && notify(t("{n} teams dispatched", { n: items.length })));
+  };
+  form.onchange = () => {
+    const n = form.querySelectorAll("input:checked").length;
+    const b = $(".primary", form);
+    if (b) b.textContent = n ? t("Approve {n} selected", { n }) : t("Select assignments");
+  };
+}
+function signInDialog() {
+  show(
+    t("Staff sign in"),
+    `<form id="signIn" novalidate><p class="lead">${t("Coordinators and field teams sign in. The public can request help without an account.")}</p><label>${t("Email")}<input name="email" type="email" autocomplete="username" required></label><label>${t("Password")}<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">${icon("log-in")} ${t("Sign in")}</button></form>`,
+  );
+  const form = $("#signIn");
+  form.email.focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const button = $(".primary", form);
+    button.disabled = true;
+    try {
+      await cognito.signIn(config, form.email.value, form.password.value);
+      modal.close();
+      role = null;
+      page = 0;
+      await refresh();
+      notify(t("Signed in as {role}", { role: t(roleNames[role]) }));
+    } catch (err) {
+      $("[role=alert]", modal).textContent = t(err.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+document.onclick = async (e) => {
   const b = e.target.closest("button");
-  if (!b || !state) return;
-  const { action, page: p, filter: f, request, team } = b.dataset;
+  if (!b) return;
+  if (b.id === "account") {
+    if (cognito.signedIn()) {
+      cognito.signOut();
+      role = "public";
+      page = 0;
+      await refresh();
+      notify(t("Signed out"));
+    } else signInDialog();
+    return;
+  }
+  if (!state) return;
+  const { action, page: p, filter: f, request, team, resolve } = b.dataset;
   if (p || f) {
     page = f ? 1 : +p;
     filter = f || "All";
+    $("#content").innerHTML = "";
     draw();
   }
   if (request) detail(+request);
-  if (team) {
-    const t = state.teams[team];
+  if (resolve) {
+    const card = b.closest("article");
+    if (await post("change", { action: "resolve", id: +resolve }, card)) notify(t("#{id} marked resolved", { id: resolve }));
+  }
+  if (team) showTeam(+team);
+  if (action === "new") intake();
+  if (action === "plan") planDialog();
+  if (action === "close") modal.close();
+  if (action === "weather") {
+    const w = state.weather[0];
     show(
-      t.name,
-      "<p>" +
-        t.need +
-        " · Capacity " +
-        t.capacity +
-        (t.need === "Supplies" ? " kits" : " people") +
-        "</p><p>Available for assignment during request review.</p>",
+      t("Weather & vulnerability · Pune"),
+      `<p class="lead">${w.source === "Open-Meteo live" ? t("Live weather from Open-Meteo, refreshed every 10 minutes") : t("Simulated weather (live feed unavailable)")} · ${t("updated")} ${timestamp(w.at)}.${state.scenario?.coldWave ? ` <b>${t("Cold wave scenario on: {n}°C below live readings.", { n: COLD_WAVE_DROP })}</b>` : ""} ${t("Scores combine the lowest temperature in the next 24 hours, fog, rain and wind, open requests, and distance to the nearest shelter with space.")}</p>${regions(vulnerability(state))}${role === "coordinator" ? `<button class="primary" data-action="scenario">${state.scenario?.coldWave ? t("End cold wave scenario") : t("Simulate cold wave (−{n}°C)", { n: COLD_WAVE_DROP })}</button>` : ""}`,
     );
   }
-  if (action === "new") intake();
-  if (action === "close") modal.close();
-  if (action === "weather")
+  if (action === "scenario") {
+    const on = !state.scenario?.coldWave;
+    try {
+      await api("change", { action: "scenario", coldWave: on });
+      if (modal.open) modal.close();
+      notify(on ? t("Cold wave scenario started") : t("Back to live weather"));
+    } catch (err) {
+      notify(err.message);
+    }
+  }
+  if (action === "events") {
+    store.set("seen-" + role, state.seq || 0);
     show(
-      "Simulated weather",
-      zones
-        .slice()
-        .sort((a, b) => a[3] - b[3])
-        .map(([name, , , t, c]) => `<p>${name} · ${t}°C · ${c}</p>`)
-        .join(""),
-    );
-  if (action === "events")
-    show(
-      "Notifications",
+      t("Notifications"),
       state.events
-        .map((a) => `<p>${timestamp(a.at)} · ${a.message}</p>`)
-        .join("") || "No new activity",
+        .slice(0, 40)
+        .map(
+          (a) =>
+            `<button class="event ${a.kind}" ${a.id ? `data-request="${a.id}"` : 'data-action="weather"'}><small>${timestamp(a.at)} · ${t(a.kind)}</small>${escape(a.message)}</button>`,
+        )
+        .join("") || `<p class="empty">${t("No activity yet")}</p>`,
     );
-  if (action === "expand") $(".mapCard").classList.toggle("expanded");
-  if (["plus", "minus"].includes(action)) {
-    zoom = Math.max(1, Math.min(2, zoom + (action === "plus" ? 0.25 : -0.25)));
-    $("#terrain").style.transform = "scale(" + zoom + ")";
+    draw();
+  }
+  if (action === "briefing") {
+    b.disabled = true;
+    b.setAttribute("aria-busy", "true");
+    b.lastChild.textContent = " " + t("Generating…");
+    try {
+      await api("briefing", {});
+      notify(t("Briefing updated"));
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      b.disabled = false;
+    }
+  }
+  if (action === "expand") {
+    expanded = !expanded;
+    draw();
+    $("[data-action=expand]").focus();
   }
   if (action === "download") {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([report()], { type: "text/plain" }));
-    a.download = "situation.txt";
+    const text = (state.briefing ? "BRIEFING\n" + state.briefing.text + "\n\n" : "") + situationReport(state);
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    a.download = "situation-report.txt";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 };
-const stream = new EventSource("/api/events");
-stream.onmessage = async () => {
-  const current = ++version;
-  const next = await (await fetch("/api/state")).json();
-  if (current !== version) return;
-  if (state && state.events[0]?.at !== next.events[0]?.at && next.events.length)
-    notify(next.events[0].message);
-  state = next;
-  $("#connection").textContent = "● Connected";
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && expanded && !modal.open) {
+    expanded = false;
+    draw();
+    $("[data-action=expand]").focus();
+  }
+});
+$("#role").value = role || "coordinator";
+$("#role").onchange = (e) => {
+  role = e.target.value;
+  store.set("role", role);
+  page = 0;
+  state = null;
+  $("#content").innerHTML = t("Loading…");
+  refresh();
+};
+$("#teamPick").onchange = (e) => {
+  teamId = +e.target.value;
+  store.set("team", teamId);
   draw();
 };
-stream.onerror = () => ($("#connection").textContent = "Reconnecting…");
+$("#lang").onchange = (e) => {
+  setLang(e.target.value);
+  $("#content").innerHTML = "";
+  if (state) draw();
+};
+
+async function refresh() {
+  const current = ++version;
+  let next;
+  try {
+    next = await api("state");
+  } catch (e) {
+    if (!state) $("#content").textContent = e.message;
+    return;
+  }
+  if (current !== version) return;
+  if (cloudAuth) {
+    // The server's verdict on who this is (signed-in group, linked team).
+    const was = role;
+    role = next.me?.role || "public";
+    if (role === "responder" && next.me.team != null) teamId = next.me.team;
+    if (was !== role) {
+      page = 0;
+      $("#content").innerHTML = "";
+    }
+  }
+  const fresh = state && next.events[0] && next.events[0].seq > (state.events[0]?.seq || 0);
+  if (fresh) notify(next.events[0].message);
+  state = next;
+  live(true);
+  draw();
+}
+function live(on) {
+  $("#connection").textContent = on ? "● " + t("Live") : t("Reconnecting…");
+  $("#connection").classList.toggle("offline", !on);
+}
+// Live updates: API Gateway WebSocket on AWS, server-sent events locally.
+// Either way the message only means "something changed, refetch".
+let backoff = 1000;
+function connect() {
+  if (config.wsUrl) {
+    const ws = new WebSocket(config.wsUrl);
+    let ping;
+    ws.onopen = () => {
+      backoff = 1000;
+      refresh();
+      ping = setInterval(() => ws.send("ping"), 300000); // API Gateway idles out at 10 min
+    };
+    ws.onmessage = (m) => m.data === "refresh" && refresh();
+    ws.onclose = () => {
+      clearInterval(ping);
+      live(false);
+      setTimeout(connect, (backoff = Math.min(backoff * 2, 30000)));
+    };
+  } else {
+    const stream = new EventSource(apiBase + "/api/events");
+    stream.onmessage = refresh;
+    stream.onerror = () => live(false);
+  }
+}
+connect();

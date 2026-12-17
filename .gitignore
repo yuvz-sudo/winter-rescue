@@ -16,3 +16,5 @@ recordings/
 
 .dhoop-backup/
 .local/
+cdk.out/
+infra/cdk.out/

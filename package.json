@@ -1,1 +1,44 @@
-{"name":"winter-rescue","private":true,"type":"module","scripts":{"dev":"node server.js","build":"vite build","test":"node --test","smoke":"node smoke.js"},"dependencies":{"@aws-sdk/client-bedrock-runtime":"^3.1192.0","@fontsource-variable/dm-sans":"^5.3.1","lucide":"^1.94.0"},"devDependencies":{"playwright":"^1.66.0","prettier":"^3.10.3","vite":"^8.4.4"}}
+{
+  "name": "winter-rescue",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env server.js",
+    "build": "vite build",
+    "test": "node --test",
+    "smoke": "node smoke.js",
+    "infra:synth": "cd infra && npm run synth",
+    "deploy:infra": "cd infra && npx aws-cdk@2 deploy --app \"node --env-file-if-exists=../.env app.mjs\" --outputs-file ../.local/stack-outputs.json",
+    "deploy:web": "node infra/deploy-web.mjs",
+    "accounts": "node infra/users.mjs",
+    "forecast:train": "node infra/forecast/train.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-amplify": "^3.1192.0",
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.1192.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1192.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1192.0",
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/client-eventbridge": "^3.1192.0",
+    "@aws-sdk/client-geo-routes": "^3.1192.0",
+    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/client-sagemaker": "^3.1192.0",
+    "@aws-sdk/client-sagemaker-runtime": "^3.1192.0",
+    "@aws-sdk/client-sesv2": "^3.1192.0",
+    "@aws-sdk/client-sfn": "^3.1192.0",
+    "@aws-sdk/client-sns": "^3.1192.0",
+    "@aws-sdk/client-sqs": "^3.1192.0",
+    "@aws-sdk/client-transcribe": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "@aws-sdk/s3-request-presigner": "^3.1192.0",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "aws-jwt-verify": "^5.2.1",
+    "leaflet": "^1.9.4",
+    "lucide": "^1.94.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.4"
+  }
+}

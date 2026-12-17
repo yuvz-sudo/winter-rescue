@@ -1,42 +1,4 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>WinterRescue · Command center</title>
-  </head>
-  <body>
-    <header>
-      <div class="brand">
-        <b><i data-lucide="snowflake"></i></b>WinterRescue
-      </div>
-      <nav></nav>
-      <div class="user">
-        <button data-action="events" aria-label="Notifications">
-          <i data-lucide="bell"></i></button
-        ><b>AK</b><span>Avery Kim<small>Coordinator</small></span>
-      </div>
-    </header>
-    <main>
-      <div class="heading">
-        <div>
-          <h1>Command center</h1>
-          <div class="sub">
-            <i data-lucide="map-pin"></i>North Valley <span>Simulation</span
-            ><small id="connection">Connecting</small>
-          </div>
-        </div>
-        <button class="primary" data-action="new">
-          <i data-lucide="plus"></i>New request
-        </button>
-      </div>
-      <div id="content">Loading incidents…</div>
-      <footer>
-        Training simulation only · No emergency services are contacted.
-      </footer>
-    </main>
-    <dialog></dialog>
-    <div id="toast" role="status"></div>
-    <script type="module" src="/src/main.js"></script>
-  </body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#145fe3"><title>WinterRescue · Command center</title></head>
+<body><a class="skip" href="#content">Skip to content</a><header><div class="brand"><b><i data-lucide="snowflake"></i></b>WinterRescue</div><nav aria-label="Sections"></nav><div class="user"><button data-action="events" aria-label="Notifications"><i data-lucide="bell"></i><em id="badge" hidden></em></button><label class="role"><small>View as</small><select id="role"><option value="coordinator" data-label="Coordinator">Coordinator</option><option value="responder" data-label="Field team">Field team</option><option value="public" data-label="Public reporter">Public reporter</option></select></label><select id="teamPick" aria-label="Field team" hidden></select><button id="account" class="account" hidden></button><label class="langsel"><i data-lucide="languages"></i><select id="lang" aria-label="Language / भाषा"></select></label></div></header>
+<main><div class="heading"><div><h1>Command center</h1><div class="sub"><i data-lucide="map-pin"></i>Pune <span>Simulated incidents</span><small id="connection">Connecting</small></div></div><button class="primary" data-action="new"><i data-lucide="plus"></i>New request</button></div><div id="content" tabindex="-1">Loading…</div><footer>Training simulation: incidents and teams are fictional, weather is live. No emergency services are contacted. In a real emergency in India, call <b>112</b>.</footer></main>
+<dialog></dialog><div id="toast" role="status" aria-live="polite"></div><script type="module" src="/src/main.js"></script></body></html>

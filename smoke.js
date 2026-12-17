@@ -36,7 +36,7 @@ try {
       ),
       true,
     );
-    assert.equal(await page.locator(".marker svg").count(), 6);
+    assert.equal(await page.locator(".pin svg").count(), 6);
     await page.screenshot({
       path: ".local/" + page.viewportSize().width + ".png",
       fullPage: true,
@@ -44,8 +44,8 @@ try {
   }
   await first.click("[data-action=new]");
   await first.fill("[name=title]", "Test stranded driver");
-  await first.click("form button");
-  await second.getByText("Test stranded driver").click();
+  await first.click("form .primary");
+  await second.locator(".row").filter({ hasText: "Test stranded driver" }).click();
   await second.click("#assign");
   await first.click('[data-page="1"]');
   await first
@@ -54,13 +54,40 @@ try {
     .filter({ hasText: "Assigned" })
     .click();
   await first.click("#resolve");
-  await second.click('[data-page="3"]');
+  await second.click('[data-page="4"]');
   await second.locator("pre").filter({ hasText: "resolved by" }).waitFor();
-  assert.equal(
-    JSON.parse(fs.readFileSync(".local/smoke-" + process.pid + ".json"))
-      .requests[0].status,
-    "Resolved",
+  // Optimiser: approve the suggested plan for every pending request.
+  await first.click('[data-page="0"]');
+  await first.click("[data-action=plan]");
+  const proposed = await first.locator(".check input").count();
+  assert.ok(proposed >= 3);
+  await first.click("dialog .primary");
+  await first.waitForFunction(() => !document.querySelector("dialog").open);
+  await first.locator(".empty").filter({ hasText: "No pending requests" }).waitFor();
+  // Briefing (rule-based without Bedrock).
+  await first.click("[data-action=briefing]");
+  await first.locator(".briefing pre").filter({ hasText: "active requests" }).waitFor();
+  // Public reporter submits and sees live status.
+  await second.selectOption("#role", "public");
+  await second.fill("[name=title]", "Public heating outage");
+  await second.click("form .primary");
+  await second.locator(".row").filter({ hasText: "Public heating outage" }).filter({ hasText: "Being reviewed" }).waitFor();
+  assert.equal(await second.locator("[data-action=new]").isVisible(), false);
+  // Field team resolves its own assignment.
+  const busy = await first.evaluate(async () =>
+    (await (await fetch("/api/state")).json()).teams.find((t) => t.busy),
   );
+  await second.selectOption("#role", "responder");
+  await second.selectOption("#teamPick", String(busy.id));
+  await second.click(`[data-resolve="${busy.busy}"]`);
+  await second.locator(".empty").filter({ hasText: "No active assignments" }).waitFor();
+  const denied = await second.evaluate(async () =>
+    (await fetch("/api/change", { method: "POST", headers: { "Content-Type": "application/json", "X-Role": "public" }, body: JSON.stringify({ action: "resolve", id: 1 }) })).status,
+  );
+  assert.equal(denied, 403);
+  const saved = JSON.parse(fs.readFileSync(".local/smoke-" + process.pid + ".json"));
+  assert.equal(saved.requests.find((r) => r.title === "Test stranded driver").status, "Resolved");
+  assert.equal(saved.requests[0].title, "Public heating outage");
   await browser.close();
   await new Promise((resolve) => {
     server.once("exit", resolve);
@@ -72,7 +99,8 @@ try {
     server.on("exit", () => reject(Error("Restart failed")));
   });
   const state = await (await fetch("http://127.0.0.1:5184/api/state")).json();
-  assert.equal(state.requests[0].status, "Resolved");
+  assert.equal(state.requests[0].title, "Public heating outage");
+  assert.ok(state.briefing.text);
   console.log("Browser flow and restart passed");
 } finally {
   await browser?.close();

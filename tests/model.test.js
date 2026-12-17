@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed, change, matches, createRequest, suggest } from "../src/model.js";
+import {
+  seed,
+  change,
+  matches,
+  createRequest,
+  suggest,
+  vulnerability,
+  plan,
+  weatherTick,
+  localBriefing,
+  situationReport,
+  km,
+  condition,
+  setScenario,
+  weatherAt,
+  zones,
+} from "../src/model.js";
 test("human review overrides keyword suggestion, prevents double booking and double resolution", () => {
   const s = seed(),
     input = { title: "Trapped", description: "", quantity: 2, zone: 0 };
@@ -55,9 +71,102 @@ test("reject invalid incident and invalid media", () => {
         quantity: 1,
         zone: 0,
         description: "",
-        media: "data:text/html;base64,AAA=",
+        image: "data:text/html;base64,AAA=",
       },
       {},
     ),
   );
+  assert.throws(() =>
+    createRequest(
+      s,
+      { title: "a", quantity: 1, zone: 0, description: "", audio: "data:image/png;base64,AAA=" },
+      {},
+    ),
+  );
+  const r = createRequest(
+    s,
+    {
+      title: "Voice note",
+      quantity: 1,
+      zone: 0,
+      description: "",
+      transcript: "someone is trapped",
+      audio: "data:audio/webm;codecs=opus;base64,AAA=",
+      image: "data:image/png;base64,AAA=",
+    },
+    suggest("someone is trapped"),
+  );
+  assert.equal(r.transcriptSource, "Browser speech recognition");
+  assert.match(r.rationale, /trapped/);
+});
+test("vulnerability ranks cold, stormy, under-served zones first and explains why", () => {
+  const s = seed();
+  const risk = vulnerability(s);
+  assert.equal(risk[0].name, "Hinjewadi");
+  assert.equal(risk[0].level, "Elevated");
+  assert.ok(risk[0].reasons.some((r) => r.includes("low of 9°C")));
+  assert.ok(risk.every((v, i) => !i || risk[i - 1].score >= v.score));
+  // Filling every shelter widens the gap for zones far from shelter.
+  const before = risk.find((v) => v.name === "Kothrud").score;
+  for (const t of s.teams) if (t.need === "Shelter") t.capacity = 0;
+  assert.ok(vulnerability(s).find((v) => v.name === "Kothrud").score > before);
+});
+test("weather drift raises alerts when a zone crosses into a higher level", () => {
+  const s = seed();
+  let n = 0;
+  weatherTick(s, () => (n++ % 2 ? 1 : 0));
+  for (let i = 0; i < 30; i++) weatherTick(s, () => 0); // steadily colder
+  assert.ok(s.weather.every((w) => w.temp >= 4 && w.low >= 2 && w.low <= 24 && w.source === "Simulated"));
+  assert.ok(s.events.some((e) => e.kind === "alert"));
+  assert.deepEqual(
+    s.events.map((e) => e.seq),
+    [...s.events.map((e) => e.seq)].sort((a, b) => b - a),
+  );
+});
+test("plan covers urgent requests first, never double-books, applies atomically", () => {
+  const s = seed();
+  const { proposals, unmatched } = plan(s);
+  assert.equal(proposals[0].id, 1048); // Critical in the Severe zone first
+  assert.equal(new Set(proposals.map((p) => p.team)).size, proposals.length);
+  assert.equal(proposals.length + unmatched.length, 4);
+  const next = structuredClone(s);
+  change(next, { action: "plan", items: proposals.map(({ id, team }) => ({ id, team })) });
+  assert.equal(next.requests.filter((r) => r.status === "Pending").length, 0);
+  assert.equal(plan(next).proposals.length, 0);
+  // A conflicting item fails the whole batch on a clone, leaving state untouched.
+  assert.throws(() =>
+    change(structuredClone(s), { action: "plan", items: [proposals[0], { ...proposals[1], team: proposals[0].team }] }),
+  );
+  // Oversized request is reported, not silently dropped.
+  createRequest(s, { title: "Big", quantity: 400, zone: 0, description: "", }, { need: "Shelter", priority: "High" });
+  assert.match(plan(s).unmatched.find((u) => u.id === s.requests[0].id).reason, /capacity for 400/);
+});
+test("reports and briefing summarise vulnerability and next actions", () => {
+  const s = seed();
+  assert.match(situationReport(s), /VULNERABLE REGIONS\nHinjewadi · Elevated/);
+  assert.match(situationReport(s), /^Pune · /);
+  const b = localBriefing(s);
+  assert.match(b, /6 active requests \(2 critical, 4 awaiting review\)/);
+  assert.match(b, /1\. Review the suggested plan: 4 pending requests/);
+});
+test("real-world distances and weather codes for Pune", () => {
+  // Shivajinagar to Hadapsar is roughly 9 km as the crow flies.
+  const d = km([zones[0][1], zones[0][2]], [zones[2][1], zones[2][2]]);
+  assert.ok(d > 8 && d < 10, "got " + d);
+  assert.deepEqual(condition(45), ["Fog", 0.55]);
+  assert.equal(condition(0)[0], "Clear");
+  assert.equal(condition(63)[0], "Rain");
+  const s = seed();
+  assert.ok(matches(s, 0, "Shelter", 1)[0].distance < 1); // night shelter is in Shivajinagar
+});
+test("cold wave scenario lowers temperatures, raises risk and alerts, and ends cleanly", () => {
+  const s = seed();
+  const before = vulnerability(s);
+  setScenario(s, true);
+  assert.equal(weatherAt(s, 0).low, s.weather[0].low - 6);
+  assert.equal(vulnerability(s)[0].level, "Severe");
+  assert.ok(vulnerability(s).every((v) => v.score >= before.find((b) => b.zone === v.zone).score));
+  assert.ok(s.events.some((e) => /rose to Severe/.test(e.message)));
+  change(s, { action: "scenario", coldWave: false });
+  assert.deepEqual(vulnerability(s).map((v) => v.score), before.map((v) => v.score));
 });
