@@ -4,14 +4,14 @@
   "type": "module",
   "scripts": {
     "synth": "node app.mjs",
-    "deploy": "npx aws-cdk@2 deploy --app 'node app.mjs'",
-    "destroy": "npx aws-cdk@2 destroy --app 'node app.mjs'"
+    "deploy": "cdk deploy --app 'node --env-file-if-exists=../.env app.mjs'",
+    "destroy": "cdk destroy --app 'node app.mjs'"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "aws-cdk": "2.1151.0"
   }
 }

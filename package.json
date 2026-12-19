@@ -8,7 +8,7 @@
     "test": "node --test",
     "smoke": "node smoke.js",
     "infra:synth": "cd infra && npm run synth",
-    "deploy:infra": "cd infra && npx aws-cdk@2 deploy --app \"node --env-file-if-exists=../.env app.mjs\" --outputs-file ../.local/stack-outputs.json",
+    "deploy:infra": "npm --prefix infra run deploy -- --outputs-file ../.local/stack-outputs.json",
     "deploy:web": "node infra/deploy-web.mjs",
     "accounts": "node infra/users.mjs",
     "forecast:train": "node infra/forecast/train.mjs"
@@ -37,6 +37,7 @@
     "lucide": "^1.94.0"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "playwright": "^1.66.0",
     "prettier": "^3.10.3",
     "vite": "^8.4.4"

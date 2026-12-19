@@ -1,0 +1,59 @@
+<a class="skip" href="#content">Skip to content</a>
+<header>
+  <a class="brand" href="/">
+    <b><i data-lucide="snowflake"></i></b>
+    WinterRescue
+  </a>
+  <nav aria-label="Sections"></nav>
+  <div class="user">
+    <button data-action="events" hidden aria-label="Notifications">
+      <i data-lucide="bell"></i>
+      <em id="badge" hidden></em>
+    </button>
+    <label class="role" hidden>
+      <small>View as</small>
+      <select id="role">
+        <option value="coordinator" data-label="Coordinator">
+          Coordinator
+        </option>
+        <option value="responder" data-label="Field team">Field team</option>
+        <option value="public" data-label="Public reporter">
+          Public reporter
+        </option>
+      </select>
+    </label>
+    <select id="teamPick" aria-label="Field team" hidden></select>
+    <a href="?view=dashboard" class="staff-link" hidden></a>
+    <button id="account" class="account" hidden></button>
+    <label class="langsel">
+      <i data-lucide="languages"></i>
+      <select id="lang" aria-label="Language / भाषा"></select>
+    </label>
+  </div>
+</header>
+<main>
+  <div class="heading">
+    <div>
+      <h1>WinterRescue</h1>
+      <div class="sub">
+        <i data-lucide="map-pin"></i>
+        <b id="city">Pune</b>
+        <span id="simulation">Training simulation</span>
+        <small id="connection">Connecting</small>
+      </div>
+    </div>
+    <button class="primary" data-action="new" hidden>
+      <i data-lucide="plus"></i>
+      New request
+    </button>
+  </div>
+  <div id="content" tabindex="-1">Loading…</div>
+  <footer>
+    Training simulation: incidents and teams are fictional, weather is live. No
+    emergency services are contacted. In a real emergency in India, call
+    <b>112</b>
+    .
+  </footer>
+</main>
+<dialog></dialog>
+<div id="toast" role="status" aria-live="polite"></div>

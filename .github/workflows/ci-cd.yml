@@ -1,0 +1,77 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Replace obsolete PR checks, but let an in-progress stack deployment finish.
+concurrency:
+  group: winter-rescue-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Test, build and synthesize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            infra/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix infra
+      - run: npm test
+      - run: npm run build
+      - run: npm run smoke
+      - run: npm run infra:synth
+
+  deploy:
+    name: Deploy to AWS
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm ci --prefix infra
+      - name: Assume the AWS deployment role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+          role-session-name: winter-rescue-${{ github.run_id }}
+      - name: Deploy the WinterRescue stack
+        env:
+          BEDROCK_MODEL_ID: ${{ secrets.BEDROCK_MODEL_ID }}
+          TRANSCRIBE_LANGUAGE: ${{ secrets.TRANSCRIBE_LANGUAGE }}
+          LOCATION_ROUTES: ${{ secrets.LOCATION_ROUTES }}
+          WR_SENDER_EMAIL: ${{ secrets.WR_SENDER_EMAIL }}
+          WR_FORECAST_ENDPOINT: ${{ secrets.WR_FORECAST_ENDPOINT }}
+        run: |
+          mkdir -p .local
+          npm run deploy:infra -- --ci --require-approval never
+      - name: Publish the site with the deployed stack outputs
+        run: npm run deploy:web

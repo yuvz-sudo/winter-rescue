@@ -33,7 +33,7 @@ npm ci
 npm run dev        # http://127.0.0.1:5173
 ```
 
-No cloud account is needed. Open two tabs to watch them update each other live.
+No cloud account is needed. From the landing page, choose **Dashboard** for the coordinator and field team demo. Use **Request help** to submit a fictional request or **Track request** to check its status. Open two tabs to watch them update each other live.
 
 **Demo script**
 1. **Coordinator → New request**: "Elderly woman sleeping outside, shivering", Kothrud, 1 person. Record a voice note and attach a photo. Check the suggested urgency and its rationale.
@@ -75,7 +75,26 @@ flowchart LR
   CDK[[CDK infra/app.mjs]] -.provisions all.-> HTTP
 ```
 
-**Deploy** (your account; costs money per use):
+### GitHub Actions
+
+[CI/CD](.github/workflows/ci-cd.yml) runs the unit tests, Vite build, Chrome smoke test and CDK synthesis on Node 22 for pull requests targeting `main` and pushes to `main`. These checks run without AWS credentials or application secrets. Once they pass on `main`, the workflow deploys the `WinterRescue` stack and publishes the site to Amplify. You can also run it manually from **Actions → CI/CD → Run workflow**. Other branches only run the checks.
+
+Before the first deployment, bootstrap the target AWS account and region for CDK and configure a [GitHub OIDC deployment role](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). Restrict the role's trust to this repository's `refs/heads/main` subject and audience `sts.amazonaws.com`. Use the exact subject format for the repository, including owner and repository IDs if immutable subjects are enabled. Allow the role to assume the CDK bootstrap roles and to call `amplify:CreateDeployment`, `amplify:StartDeployment` and `amplify:GetJob` for the site.
+
+Configure **Settings → Secrets and variables → Actions → Repository secrets** as follows.
+
+| Secret | Purpose |
+|---|---|
+| `AWS_ROLE_ARN` | ARN of the deployment role. This is the only deployment secret outside `.env.example`. |
+| `AWS_REGION` | Region for CDK and Amplify. |
+| `BEDROCK_MODEL_ID`, `TRANSCRIBE_LANGUAGE`, `LOCATION_ROUTES` | Lambda configuration. Empty values use the CDK defaults. |
+| `WR_SENDER_EMAIL`, `WR_FORECAST_ENDPOINT` | Optional SES sender and existing SageMaker endpoint. |
+
+CDK creates the S3 bucket, SNS topic and Cognito resources. The deployment uses stack references and outputs for `S3_BUCKET`, `SNS_TOPIC_ARN`, `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID`. Those four settings in `.env.example` are for local use. Only the region, API and WebSocket URLs, and public Cognito IDs go into the site's `config.json`.
+
+### Manual deployment
+
+Deployments use your AWS account and may incur charges. Demo account creation and forecast training are manual steps.
 
 ```sh
 cd infra && npm ci && cd ..
