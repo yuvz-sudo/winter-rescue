@@ -16,7 +16,15 @@ import {
   setScenario,
   weatherAt,
   zones,
+  scope,
+  cities,
+  cityOf,
+  cityZones,
+  teamCity,
+  addRegions,
 } from "../src/model.js";
+// Most rules are checked on the Pune region, the original data set.
+const pune = () => scope(seed(), 0);
 test("human review overrides keyword suggestion, prevents double booking and double resolution", () => {
   const s = seed(),
     input = { title: "Trapped", description: "", quantity: 2, zone: 0 };
@@ -100,7 +108,7 @@ test("reject invalid incident and invalid media", () => {
   assert.match(r.rationale, /trapped/);
 });
 test("vulnerability ranks cold, stormy, under-served zones first and explains why", () => {
-  const s = seed();
+  const s = pune();
   const risk = vulnerability(s);
   assert.equal(risk[0].name, "Hinjewadi");
   assert.equal(risk[0].level, "Elevated");
@@ -124,7 +132,7 @@ test("weather drift raises alerts when a zone crosses into a higher level", () =
   );
 });
 test("plan covers urgent requests first, never double-books, applies atomically", () => {
-  const s = seed();
+  const s = pune();
   const { proposals, unmatched } = plan(s);
   assert.equal(proposals[0].id, 1048); // Critical in the Severe zone first
   assert.equal(new Set(proposals.map((p) => p.team)).size, proposals.length);
@@ -142,7 +150,7 @@ test("plan covers urgent requests first, never double-books, applies atomically"
   assert.match(plan(s).unmatched.find((u) => u.id === s.requests[0].id).reason, /capacity for 400/);
 });
 test("reports and briefing summarise vulnerability and next actions", () => {
-  const s = seed();
+  const s = pune();
   assert.match(situationReport(s), /VULNERABLE REGIONS\nHinjewadi · Elevated/);
   assert.match(situationReport(s), /^Pune · /);
   const b = localBriefing(s);
@@ -169,4 +177,46 @@ test("cold wave scenario lowers temperatures, raises risk and alerts, and ends c
   assert.ok(s.events.some((e) => /rose to Severe/.test(e.message)));
   change(s, { action: "scenario", coldWave: false });
   assert.deepEqual(vulnerability(s).map((v) => v.score), before.map((v) => v.score));
+});
+
+test("every region is self-sufficient and teams never cross cities", () => {
+  const s = seed();
+  assert.equal(cities.length, 5);
+  for (const [c] of cities.entries()) {
+    const zs = cityZones(c);
+    assert.ok(zs.length >= 4);
+    for (const need of ["Rescue", "Shelter", "Medical", "Supplies", "Transport"])
+      assert.ok(s.teams.some((t) => teamCity(t) === c && t.need === need), cities[c][0] + " lacks " + need);
+    for (const z of zs) for (const m of matches(s, z, "Shelter", 1)) assert.equal(teamCity(m), c);
+  }
+  for (const r of s.requests) if (r.team != null) assert.equal(teamCity(s.teams[r.team]), cityOf(r.zone));
+  assert.equal(new Set(s.requests.map((r) => r.id)).size, s.requests.length);
+});
+test("a saved Pune-only state gains the new regions once, keeping its data", () => {
+  const s = seed();
+  const old = {
+    ...s,
+    teams: s.teams.slice(0, 9).map(({ city, ...t }) => t),
+    requests: s.requests.filter((r) => r.zone < 7),
+    weather: s.weather.slice(0, 7),
+  };
+  old.requests[0].title = "Kept as it was";
+  assert.equal(addRegions(old), true);
+  assert.equal(old.teams.length, s.teams.length);
+  assert.equal(old.weather.length, zones.length);
+  assert.equal(old.requests.length, s.requests.length);
+  assert.equal(old.requests[0].title, "Kept as it was");
+  assert.ok(old.requests.every((r, i, a) => !i || a[i - 1].id > r.id));
+  assert.equal(addRegions(old), false);
+});
+test("scope narrows requests, teams and events to one region", () => {
+  const s = seed();
+  s.events = [{ zone: 8, message: "Delhi" }, { zone: 0, message: "Pune" }, { message: "global" }];
+  const d = scope(s, 1);
+  assert.ok(d.requests.length && d.requests.every((r) => cityOf(r.zone) === 1));
+  assert.ok(d.teams.every((t) => teamCity(t) === 1));
+  assert.deepEqual(d.events.map((e) => e.message), ["Delhi", "global"]);
+  assert.equal(vulnerability(d).length, cityZones(1).length);
+  assert.match(situationReport(d), /^Delhi · /);
+  assert.equal(vulnerability(scope(s, null)).length, zones.length);
 });

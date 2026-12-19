@@ -13,6 +13,19 @@ const en = {
 };
 
 const hi = {
+  "{city}: {n} open requests, low {low}°C": "{city}: {n} खुले अनुरोध, न्यूनतम {low}°C",
+  "All regions": "सभी क्षेत्र",
+  Region: "क्षेत्र",
+  Regions: "क्षेत्र",
+  "Operations map": "संचालन मानचित्र",
+  "Weather & vulnerability": "मौसम और संवेदनशीलता",
+  low: "न्यूनतम",
+  "{n} open": "{n} खुले",
+  "{n} teams free": "{n} टीमें खाली",
+  Delhi: "दिल्ली",
+  Lucknow: "लखनऊ",
+  Jaipur: "जयपुर",
+  Chandigarh: "चंडीगढ़",
   Pune: "पुणे",
   "Live weather from Open-Meteo": "Open-Meteo से लाइव मौसम",
   "Simulated weather": "सिमुलेटेड मौसम",
@@ -274,6 +287,19 @@ const hi = {
 };
 
 const mr = {
+  "{city}: {n} open requests, low {low}°C": "{city}: {n} खुल्या विनंत्या, किमान {low}°C",
+  "All regions": "सर्व विभाग",
+  Region: "विभाग",
+  Regions: "विभाग",
+  "Operations map": "कार्य नकाशा",
+  "Weather & vulnerability": "हवामान आणि असुरक्षितता",
+  low: "किमान",
+  "{n} open": "{n} खुल्या",
+  "{n} teams free": "{n} पथके मोकळी",
+  Delhi: "दिल्ली",
+  Lucknow: "लखनौ",
+  Jaipur: "जयपूर",
+  Chandigarh: "चंदीगड",
   Pune: "पुणे",
   "Live weather from Open-Meteo": "Open-Meteo कडून थेट हवामान",
   "Simulated weather": "सिम्युलेटेड हवामान",

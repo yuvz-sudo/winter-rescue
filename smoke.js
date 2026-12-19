@@ -36,7 +36,11 @@ try {
       ),
       true,
     );
-    assert.equal(await page.locator(".pin svg").count(), 6);
+    // All regions first (one marker per city with its open count), then Pune alone.
+    assert.equal(await page.locator(".regionCard").count(), 6);
+    assert.deepEqual(await page.locator(".cityPin b").allTextContents(), ["6", "3", "2", "2", "2"]);
+    await page.click('.regionCard[data-city="0"]');
+    await page.waitForFunction(() => document.querySelectorAll(".pin svg").length === 6);
     await page.screenshot({
       path: ".local/" + page.viewportSize().width + ".png",
       fullPage: true,
@@ -101,7 +105,7 @@ try {
   });
   const state = await (await fetch("http://127.0.0.1:5184/api/state")).json();
   assert.equal(state.requests[0].title, "Public heating outage");
-  assert.ok(state.briefing.text);
+  assert.ok(Object.values(state.briefings || {})[0]?.text);
   console.log("Browser flow and restart passed");
 } finally {
   await browser?.close();

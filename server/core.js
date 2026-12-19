@@ -19,6 +19,9 @@ import {
   situationReport,
   localBriefing,
   event,
+  cities,
+  cityOf,
+  scope,
 } from "../src/model.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +62,7 @@ export function createCore({ store, publish = async () => {}, inline = false }) 
       for (const e of fresh) aws.logEvent("info", e.message, { kind: e.kind, seq: e.seq, request: e.id });
       await Promise.all([
         publish().catch((e) => aws.logEvent("warn", "Live update failed", { error: e.name })),
-        ...fresh.map((e) => aws.notify(e, e.zone != null ? zones[e.zone]?.[0] : undefined)),
+        ...fresh.map((e) => aws.notify(e, e.zone != null ? zones[e.zone][0] + ", " + cities[cityOf(e.zone)][0] : undefined)),
       ]);
       return result;
     }
@@ -164,8 +167,11 @@ export function createCore({ store, publish = async () => {}, inline = false }) 
       aws.logEvent("warn", "Live weather unavailable, using simulated drift", { error: e.message });
     }
     const s0 = await store.load();
+    // Refresh weekly, or at once when teams or zones were added.
+    const stale =
+      !s0.travel || Date.now() - s0.travel.at > 7 * 86400000 || s0.travel.km.length !== s0.teams.length || s0.travel.km[0]?.length !== zones.length;
     const travel =
-      aws.enabled.location && (!s0.travel || Date.now() - s0.travel.at > 7 * 86400000)
+      aws.enabled.location && stale
         ? await aws.travelMatrix(s0.teams, zones)
         : null;
     await commit((s) => {
@@ -208,7 +214,7 @@ export function createCore({ store, publish = async () => {}, inline = false }) 
           requests: state.requests
             .filter((r) => codes.some(([id, t]) => r.id === id && r.token === t))
             .map(publicView),
-          teams: state.teams.map(({ id, name, need }) => ({ id, name, need })),
+          teams: state.teams.map(({ id, name, need, city }) => ({ id, name, need, city })),
           weather: state.weather,
           events: [],
           seq: state.seq,
@@ -272,18 +278,22 @@ export function createCore({ store, publish = async () => {}, inline = false }) 
     }
     if (path === "/api/briefing") {
       if (who.role !== "coordinator") fail("Not permitted for this role", 403);
-      const state = await store.load();
+      // Per region ({city: 0..n}) or across all regions (city absent/null).
+      const city = input.city ?? null;
+      if (city !== null && !(Number.isInteger(city) && cities[city])) fail("Unknown region");
+      const state = scope(await store.load(), city ?? undefined);
       const report = situationReport(state);
       const ai = await aws.briefing(report);
       const at = Date.now();
       const text = ai || localBriefing(state);
+      const key = city === null ? "all" : String(city);
       const s3 = await aws.store(
-        "reports/situation-" + new Date(at).toISOString().replaceAll(":", "-") + ".txt",
+        "reports/situation-" + (city === null ? "all" : cities[city][0].toLowerCase()) + "-" + new Date(at).toISOString().replaceAll(":", "-") + ".txt",
         text + "\n\n" + report,
         "text/plain; charset=utf-8",
       );
       await commit((s) => {
-        s.briefing = { at, text, source: ai ? "Amazon Bedrock" : "Rule-based summary", s3 };
+        s.briefings = { ...s.briefings, [key]: { at, text, source: ai ? "Amazon Bedrock" : "Rule-based summary", s3, city } };
       });
       return {};
     }

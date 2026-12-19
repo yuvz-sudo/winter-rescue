@@ -1644,3 +1644,134 @@ ul.bullets {
   display: grid;
   gap: 6px;
 }
+
+/* ---- Regions ---- */
+.regions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.regionCard {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  padding: 12px 14px;
+  min-height: 72px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: white;
+  box-shadow: 0 2px 5px #19294b05;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.regionCard > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.regionCard strong {
+  font-size: 15px;
+}
+.regionCard small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.regionCard small svg {
+  width: 13px;
+  height: 13px;
+}
+.regionCard:hover {
+  border-color: #b9c9ea;
+}
+.regionCard.on {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px #145fe326;
+}
+#city {
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+  min-height: 32px;
+  background: white;
+}
+#place {
+  font-weight: 600;
+}
+.cityLabel span {
+  cursor: pointer;
+  font-weight: 700;
+}
+@media (max-width: 1180px) {
+  .regions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .regions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.regionCard small {
+  display: block;
+}
+.regionCard small svg {
+  vertical-align: -2px;
+  margin-right: 2px;
+}
+.sub span {
+  white-space: nowrap;
+}
+.cityPin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: white;
+  font-weight: 800;
+  font-size: 14px;
+  border: 3px solid white;
+  box-shadow: 0 2px 8px #19294b40;
+  cursor: pointer;
+}
+.cityPin.Critical { background: #d92d42; }
+.cityPin.High { background: #c25e00; }
+.cityPin.Medium { background: #8a6d00; }
+.cityPin.Low { background: #5b6b84; }
+.cityPin > span {
+  position: absolute;
+  left: 50%;
+  top: 40px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: white;
+  color: #17263f;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px #19294b30;
+}
+.cityPin.r > span,
+.cityPin.l > span {
+  top: 5px;
+  transform: none;
+}
+.cityPin.r > span {
+  left: 40px;
+}
+.cityPin.l > span {
+  left: auto;
+  right: 40px;
+}
