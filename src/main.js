@@ -50,6 +50,7 @@ import {
   Languages,
   Ticket,
   TrendingUp,
+  Printer,
 } from "lucide";
 import {
   zones,
@@ -114,6 +115,7 @@ const icons = {
   Languages,
   Ticket,
   TrendingUp,
+  Printer,
 };
 const $ = (q, root = document) => root.querySelector(q),
   modal = $("dialog");
@@ -420,8 +422,110 @@ function insights() {
      : `<p>${t("The SageMaker forecast appears here once the endpoint is configured.")}</p>`
  }</article></div>`;
 }
+// Briefing text → paragraphs, with "1. …" lines as a numbered action list.
+function briefingHtml(text) {
+  const out = [];
+  let list = [],
+    kind = "ol";
+  const flush = () =>
+    list.length && (out.push(kind === "ol" ? `<ol class="actions">${list.join("")}</ol>` : `<ul class="bullets">${list.join("")}</ul>`), (list = []));
+  const clean = (l) => l.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim();
+  const isHeading = (l) =>
+    l.length < 70 && (/^#+\s/.test(l) || /^\*\*[^*]+\*\*:?$/.test(l) || /:$/.test(l) || (/[A-Z]{3}/.test(l) && l === l.toUpperCase()));
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const item = /^(\d+[.)]|[-•*])\s+(.*)$/.exec(line);
+    if (item && !/^\*\*[^*]+\*\*:?$/.test(line)) {
+      const k = /^\d/.test(item[1]) ? "ol" : "ul";
+      if (k !== kind) flush(), (kind = k);
+      list.push(`<li>${escape(clean(item[2]))}</li>`);
+    }
+    else {
+      flush();
+      if (isHeading(line)) {
+        const h = clean(line).replace(/:$/, "");
+        out.push(`<h3>${escape(h === h.toUpperCase() && !/\d/.test(h) ? h.charAt(0) + h.slice(1).toLowerCase() : h)}</h3>`);
+      } else out.push(`<p>${escape(clean(line))}</p>`);
+    }
+  }
+  flush();
+  return out.join("");
+}
 function reports() {
-  return `${briefingCard(true)}<article class="reportCard"><h2>${icon("file-text")} ${t("Situation report")}<button data-action="download">${icon("download")} ${t("Download")}</button></h2><pre>${escape(situationReport(state))}</pre></article>`;
+  const r = state.requests,
+    open = r.filter((a) => a.status !== "Resolved").sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority) || a.created - b.created),
+    risk = vulnerability(state),
+    free = state.teams.filter((tm) => !tm.busy && tm.capacity).length,
+    b = state.briefing,
+    f = state.forecast,
+    w0 = state.weather[0];
+  const now = new Date().toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+  const count = (st) => r.filter((a) => a.status === st).length;
+  const kpis = [
+    ["Pending", count("Pending"), "clock-3"],
+    ["Assigned", count("Assigned"), "clipboard-list"],
+    ["Resolved", count("Resolved"), "circle-check"],
+    ["Teams available", `${free}/${state.teams.length}`, "boxes"],
+    ["Vulnerable zones", risk.filter((v) => v.level !== "Normal").length, "thermometer-snowflake"],
+  ];
+  const teamStatus = (tm) =>
+    tm.busy ? ["busy", t("Assigned to #{id}", { id: tm.busy })] : tm.capacity ? ["free", t("Available")] : ["out", t("Depleted")];
+  const maxF = f ? Math.max(1, ...f.zones) : 1;
+  return `<article class="report">
+ <header class="reportHead"><div><h2>${icon("file-text")} ${t("Situation report")} · ${t("Pune")}</h2><small>${now} IST · ${w0.source === "Open-Meteo live" ? t("Live weather from Open-Meteo") : t("Simulated weather")}${state.scenario?.coldWave ? " · " + t("cold wave scenario") : ""} · ${t("Simulated incidents")}</small></div>
+ <div class="reportActions"><button class="ghost" data-action="print">${icon("printer")} ${t("Print / Save as PDF")}</button><button class="ghost" data-action="download">${icon("download")} ${t("Download")}</button></div></header>
+ <div class="stats kpis reportKpis">${kpis.map(([k, v, ic]) => `<div class="kpi"><span>${icon(ic)} ${t(k)}</span><strong>${v}</strong></div>`).join("")}</div>
+ </article>
+ <article class="briefing report-briefing"><h2>${icon("sparkles")} ${t("Situation briefing")} <button data-action="briefing">${icon("refresh-cw")}<span> ${b ? t("Regenerate") : t("Generate")}</span></button></h2>${
+   b
+     ? `<div class="prose">${briefingHtml(b.text)}</div><small class="meta">${escape(b.source)} · ${timestamp(b.at)}${b.s3 ? " · " + t("saved to") + " " + escape(b.s3) : ""}</small>`
+     : `<p class="empty">${t("Generate a briefing covering status, vulnerable regions, resource gaps and next actions.")}</p>`
+ }</article>
+ <div class="grid two">
+ <article><h2>${icon("shield-alert")} ${t("Vulnerable areas")}</h2><div class="tableWrap"><table class="rtable rt-risk"><thead><tr><th>${t("Zone")}</th><th>${t("Level")}</th><th>${t("Score")}</th><th>${t("Why")}</th></tr></thead><tbody>${risk
+   .map(
+     (v) =>
+       `<tr><td><strong>${zoneName(v.zone)}</strong></td><td><span class="tag ${v.level}">${t(v.level)}</span></td><td><div class="scorecell"><div class="meter ${v.level}" aria-hidden="true"><b style="width:${v.score}%"></b></div><span>${v.score}</span></div></td><td class="why">${escape(v.reasons.join(" · ")) || "—"}</td></tr>`,
+   )
+   .join("")}</tbody></table></div></article>
+ <article><h2>${icon("trending-up")} ${t("Demand forecast · next 24 h")}</h2>${
+   f
+     ? `<div class="bars">${f.zones
+         .map((v, i) => [i, v])
+         .sort((a, b) => b[1] - a[1])
+         .map(([i, v]) => `<div class="bar fc"><span>${zoneName(i)}</span><b><i style="width:${(v / maxF) * 100}%"></i></b><em>${v.toFixed(1)}</em></div>`)
+         .join("")}</div><small class="meta">${escape(f.source)} · ${timestamp(f.at)}</small>`
+     : `<p class="empty">${t("The SageMaker forecast appears here once the endpoint is configured.")}</p>`
+ }</article></div>
+ <article><h2>${icon("inbox")} ${t("Open requests")} <span>${open.length}</span></h2>${
+   open.length
+     ? `<div class="tableWrap"><table class="rtable rt-open"><thead><tr><th>#</th><th>${t("Urgency")}</th><th>${t("Request")}</th><th>${t("Zone")}</th><th>${t("Resource")}</th><th>${t("Team")}</th><th>${t("Age")}</th></tr></thead><tbody>${open
+         .map(
+           (a) =>
+             `<tr data-open="${a.id}"><td class="num">${a.id}</td><td><span class="tag ${a.priority}">${t(a.priority)}</span></td><td><button class="linkish" data-request="${a.id}">${escape(a.title)}</button></td><td>${zoneName(a.zone)}</td><td><span class="needcell">${typeIcon(a.need)} ${t(a.need)}</span></td><td>${a.team != null ? escape(state.teams[a.team]?.name) : `<span class="muted">${t("Needs review")}</span>`}</td><td class="num">${age(a.created)}</td></tr>`,
+         )
+         .join("")}</tbody></table></div>`
+     : `<p class="empty">${t("No open requests.")}</p>`
+ }</article>
+ <div class="grid two">
+ <article><h2>${icon("boxes")} ${t("Resources")}</h2><div class="tableWrap"><table class="rtable rt-res"><thead><tr><th>${t("Team")}</th><th>${t("Resource")}</th><th>${t("Capacity")}</th><th>${t("Status")}</th></tr></thead><tbody>${state.teams
+   .map((tm) => {
+     const [cls, label] = teamStatus(tm);
+     return `<tr><td><strong>${escape(tm.name)}</strong></td><td><span class="needcell">${typeIcon(tm.need)} ${t(tm.need)}</span></td><td class="num">${tm.capacity} ${unit(tm.need, 2)}</td><td><span class="status ${cls}">${label}</span></td></tr>`;
+   })
+   .join("")}</tbody></table></div></article>
+ <article><h2>${icon("cloud-snow")} ${t("Weather")}</h2><div class="tableWrap"><table class="rtable rt-wx"><thead><tr><th>${t("Zone")}</th><th>${t("Now")}</th><th>${t("24 h low")}</th><th>${t("Conditions")}</th><th>${t("Wind")}</th></tr></thead><tbody>${zones
+   .map((_, i) => {
+     const w = weatherAt(state, i);
+     return `<tr><td><strong>${zoneName(i)}</strong></td><td class="num">${w.temp}°C</td><td class="num"><b>${w.low}°C</b></td><td>${t(w.condition.split(" · ")[0])}</td><td class="num">${w.wind} km/h</td></tr>`;
+   })
+   .join("")}</tbody></table></div></article></div>
+ <article><h2>${icon("clock-3")} ${t("Activity")}</h2><ol class="timeline">${
+   state.events
+     .slice(0, 15)
+     .map((e) => `<li class="${e.kind}"><time>${timestamp(e.at)}</time><span class="kind">${t(e.kind)}</span><span>${escape(e.message)}</span></li>`)
+     .join("") || `<li class="empty">${t("No activity yet")}</li>`
+ }</ol></article>
+ <details class="rawReport"><summary>${icon("file-text")} ${t("Plain-text report")}</summary><pre>${escape(situationReport(state))}</pre></details>`;
 }
 
 // ---- Field team views ----
@@ -926,6 +1030,7 @@ document.onclick = async (e) => {
     draw();
     $("[data-action=expand]").focus();
   }
+  if (action === "print") window.print();
   if (action === "download") {
     const a = document.createElement("a");
     const text = (state.briefing ? "BRIEFING\n" + state.briefing.text + "\n\n" : "") + situationReport(state);

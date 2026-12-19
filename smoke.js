@@ -55,7 +55,8 @@ try {
     .click();
   await first.click("#resolve");
   await second.click('[data-page="4"]');
-  await second.locator("pre").filter({ hasText: "resolved by" }).waitFor();
+  await second.locator(".timeline li").filter({ hasText: "resolved by" }).waitFor();
+  await second.locator(".rtable").first().waitFor();
   // Optimiser: approve the suggested plan for every pending request.
   await first.click('[data-page="0"]');
   await first.click("[data-action=plan]");
