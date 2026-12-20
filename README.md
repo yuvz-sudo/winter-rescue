@@ -186,6 +186,15 @@ The stack: S3 (private, encrypted, 30-day media expiry), two DynamoDB tables (on
 - `npm run smoke`: uses installed Google Chrome on port 5184 with a temporary store. Covers desktop and 390 px layouts with no horizontal scroll, cross-tab intake → assign → resolve, Auto-plan approval, briefing generation, public reporter intake and status, field-team resolution, role enforcement, and persistence across a restart. Screenshots go to `.local/`.
 - `npm run build`: frontend bundle. `npm run infra:synth`: CloudFormation template.
 
+## Team and responsibilities
+
+| Member | Role | Key deliverables |
+|---|---|---|
+| **Yuvraj** (Team Leader) | Architecture, backend and AWS | System design, core API, DynamoDB storage, Cognito sign-in and roles, CDK infrastructure |
+| **Bhavesh Gadling** | Frontend and DevOps | Landing page, dashboard UI, responsive design, CI/CD pipeline and Amplify deployment |
+| **Akshay** | AI, weather and forecasting | Bedrock urgency triage, voice transcription, live weather and vulnerability scores, SageMaker demand forecast |
+| **Aditya** | Relief operations and quality | Team matching and Auto-plan, operations map, situation reports, Hindi and Marathi support, testing |
+
 ## Boundaries
 
 Built for exercises, not live incidents. The incidents, teams and the forecast's training labels are simulated. Before a real trial: a privacy review of voice and photo handling (media expires after 30 days), WAF in front of the APIs, staff password rotation and MFA, and forecast training on real case history. Live browser captions use the browser's own speech service, which may send audio to its vendor.
