@@ -57,21 +57,37 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npm ci --prefix infra
+      - name: Check deployment account before signing in
+        env:
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          SNS_TOPIC_ARN: ${{ secrets.SNS_TOPIC_ARN }}
+          COGNITO_USER_POOL_ID: ${{ secrets.COGNITO_USER_POOL_ID }}
+          COGNITO_CLIENT_ID: ${{ secrets.COGNITO_CLIENT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { targetAccount } from "./infra/target.mjs";
+          const account = targetAccount(process.env);
+          if (!process.env.AWS_ROLE_ARN.startsWith(`arn:aws:iam::${account}:role/`)) {
+            throw Error("AWS_ROLE_ARN must point to the account that owns SNS_TOPIC_ARN");
+          }
+          NODE
       - name: Assume the AWS deployment role
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
           role-session-name: winter-rescue-${{ github.run_id }}
-      - name: Deploy the WinterRescue stack
+      - name: Verify and update the existing WinterRescue stack and Amplify site
         env:
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          SNS_TOPIC_ARN: ${{ secrets.SNS_TOPIC_ARN }}
+          COGNITO_USER_POOL_ID: ${{ secrets.COGNITO_USER_POOL_ID }}
+          COGNITO_CLIENT_ID: ${{ secrets.COGNITO_CLIENT_ID }}
           BEDROCK_MODEL_ID: ${{ secrets.BEDROCK_MODEL_ID }}
           TRANSCRIBE_LANGUAGE: ${{ secrets.TRANSCRIBE_LANGUAGE }}
           LOCATION_ROUTES: ${{ secrets.LOCATION_ROUTES }}
           WR_SENDER_EMAIL: ${{ secrets.WR_SENDER_EMAIL }}
           WR_FORECAST_ENDPOINT: ${{ secrets.WR_FORECAST_ENDPOINT }}
-        run: |
-          mkdir -p .local
-          npm run deploy:infra -- --ci --require-approval never
-      - name: Publish the site with the deployed stack outputs
-        run: npm run deploy:web
+        run: npm run deploy:existing

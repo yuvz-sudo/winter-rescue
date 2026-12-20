@@ -9,6 +9,7 @@
     "smoke": "node smoke.js",
     "infra:synth": "cd infra && npm run synth",
     "deploy:infra": "npm --prefix infra run deploy -- --outputs-file ../.local/stack-outputs.json",
+    "deploy:existing": "node --env-file-if-exists=.env infra/deploy-existing.mjs",
     "deploy:web": "node infra/deploy-web.mjs",
     "accounts": "node infra/users.mjs",
     "forecast:train": "node infra/forecast/train.mjs"

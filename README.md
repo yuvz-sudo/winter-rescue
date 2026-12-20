@@ -77,27 +77,59 @@ flowchart LR
 
 ### GitHub Actions
 
-[CI/CD](.github/workflows/ci-cd.yml) runs the unit tests, Vite build, Chrome smoke test and CDK synthesis on Node 22 for pull requests targeting `main` and pushes to `main`. These checks run without AWS credentials or application secrets. Once they pass on `main`, the workflow deploys the `WinterRescue` stack and publishes the site to Amplify. You can also run it manually from **Actions → CI/CD → Run workflow**. Other branches only run the checks.
+[CI/CD](.github/workflows/ci-cd.yml) runs tests, a Vite build, Chrome smoke tests and CDK synthesis without AWS credentials. A successful push or manual run on `main` then runs `npm run deploy:existing`. Pull requests only run checks.
 
-Before the first deployment, bootstrap the target AWS account and region for CDK and configure a [GitHub OIDC deployment role](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). Restrict the role's trust to this repository's `refs/heads/main` subject and audience `sts.amazonaws.com`. Use the exact subject format for the repository, including owner and repository IDs if immutable subjects are enabled. Allow the role to assume the CDK bootstrap roles and to call `amplify:CreateDeployment`, `amplify:StartDeployment` and `amplify:GetJob` for the site.
+The deployment targets the existing `WinterRescue` stack and its Amplify `main` branch. It checks the role account against the SNS ARN before login, verifies the live stack and four resource IDs, updates the stack with CDK, then verifies the outputs and original Amplify app ID before publishing. A missing stack or mismatched configuration stops the release. It never runs bootstrap, account creation or forecast training.
 
-Configure **Settings → Secrets and variables → Actions → Repository secrets** as follows.
+#### One-time setup by the AWS account owner
 
-| Secret | Purpose |
+Use the AWS account that owns the original stack. The values in `.env.example` identify services. GitHub needs its own [OIDC role](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) to authorize deployments. Personal access keys and AWS CLI login sessions stay off GitHub.
+
+If the account already has a deployment role, check its trust and permissions against [infra/github-access.yml](infra/github-access.yml). Otherwise the owner can deploy this access template once from the repo root with an authenticated AWS CLI. It creates only the deployment role and, if requested, the GitHub identity provider. The template uses this repo's immutable GitHub IDs, the `main` branch and default CDK bootstrap role names. Protect pushes to `main` because the CDK execution role may have administrator permissions.
+
+```sh
+export AWS_REGION=ap-southeast-2  # use the original stack's region
+aws sts get-caller-identity
+aws iam list-open-id-connect-providers
+# Use yes only if token.actions.githubusercontent.com is absent in this account.
+CREATE_PROVIDER=no
+APP_ID=$(aws cloudformation describe-stacks --stack-name WinterRescue \
+  --query "Stacks[0].Outputs[?OutputKey=='AmplifyAppId'].OutputValue | [0]" --output text)
+test -n "$APP_ID" && test "$APP_ID" != None && \
+  aws cloudformation deploy --stack-name WinterRescueGitHubAccess \
+    --template-file infra/github-access.yml --capabilities CAPABILITY_IAM \
+    --parameter-overrides AmplifyAppId="$APP_ID" CreateProvider="$CREATE_PROVIDER"
+aws cloudformation describe-stacks --stack-name WinterRescueGitHubAccess \
+  --query 'Stacks[0].Outputs[0].OutputValue' --output text
+```
+
+Keep the same `CreateProvider` value if you update that access stack. It controls ownership of the provider.
+
+#### Repository secrets
+
+After the updated workflow is on `main`, set **Settings → Secrets and variables → Actions → Repository secrets** using the original account's values. Replace any settings from a different account. Get the four IDs from **CloudFormation → WinterRescue → Outputs**.
+
+| Secret | Value |
 |---|---|
-| `AWS_ROLE_ARN` | ARN of the deployment role. This is the only deployment secret outside `.env.example`. |
-| `AWS_REGION` | Region for CDK and Amplify. |
-| `BEDROCK_MODEL_ID`, `TRANSCRIBE_LANGUAGE`, `LOCATION_ROUTES` | Lambda configuration. Empty values use the CDK defaults. |
-| `WR_SENDER_EMAIL`, `WR_FORECAST_ENDPOINT` | Optional SES sender and existing SageMaker endpoint. |
+| `AWS_ROLE_ARN` | Deployment role ARN in the original account, printed above |
+| `AWS_REGION` | Region containing the stack |
+| `S3_BUCKET` | `S3Bucket` |
+| `SNS_TOPIC_ARN` | `SnsTopicArn` |
+| `COGNITO_USER_POOL_ID` | `UserPoolId` |
+| `COGNITO_CLIENT_ID` | `UserPoolClientId` |
+| `BEDROCK_MODEL_ID`, `TRANSCRIBE_LANGUAGE`, `LOCATION_ROUTES` | Optional overrides for the existing Lambda settings |
+| `WR_SENDER_EMAIL`, `WR_FORECAST_ENDPOINT` | Optional overrides for the SES sender and SageMaker endpoint |
 
-CDK creates the S3 bucket, SNS topic and Cognito resources. The deployment uses stack references and outputs for `S3_BUCKET`, `SNS_TOPIC_ARN`, `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID`. Those four settings in `.env.example` are for local use. Only the region, API and WebSocket URLs, and public Cognito IDs go into the site's `config.json`.
+Omit optional secrets to retain the settings in the deployed CloudFormation template. Empty secrets do not remove services. Run **Actions → CI/CD → Run workflow → main** after setup. Locally, `npm run deploy:existing -- --check` uses your AWS CLI login and `.env` to verify the target without deploying. Only the region, API and WebSocket URLs and public Cognito IDs go into the site's `config.json`.
 
-### Manual deployment
+### Manual provisioning or infrastructure changes
 
 Deployments use your AWS account and may incur charges. Demo account creation and forecast training are manual steps.
 
 ```sh
-cd infra && npm ci && cd ..
+npm ci
+npm ci --prefix infra
+mkdir -p .local
 npm run deploy:infra        # CDK stack, writes .local/stack-outputs.json
 npm run accounts            # demo staff accounts → .local/demo-accounts.txt
 npm run forecast:train      # optional: SageMaker training job + serverless endpoint (~10 min)
