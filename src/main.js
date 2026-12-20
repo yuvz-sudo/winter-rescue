@@ -1,10 +1,11 @@
-import "@fontsource-variable/dm-sans";
+import workspace from "./workspace.html?raw";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
 import L from "leaflet";
 import {
   createIcons,
   Snowflake,
+  Search,
   MapPin,
   Plus,
   Bell,
@@ -48,7 +49,6 @@ import {
   LogIn,
   LogOut,
   Languages,
-  Ticket,
   TrendingUp,
   Printer,
 } from "lucide";
@@ -75,6 +75,7 @@ import * as cognito from "./cognito";
 
 const icons = {
   Snowflake,
+  Search,
   MapPin,
   Plus,
   Bell,
@@ -118,10 +119,12 @@ const icons = {
   LogIn,
   LogOut,
   Languages,
-  Ticket,
   TrendingUp,
   Printer,
 };
+document.body.innerHTML = workspace;
+const view = new URLSearchParams(location.search).get("view");
+const publicEntry = view === "request" || view === "track";
 const $ = (q, root = document) => root.querySelector(q),
   modal = $("dialog");
 const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
@@ -173,15 +176,15 @@ const views = {
 };
 // With Cognito the server decides the role from the signed-in user; the
 // local demo keeps the "View as" switch.
-let role = cloudAuth ? (cognito.signedIn() ? null : "public") : store.get("role", "coordinator");
-if (role && !views[role]) role = "coordinator";
+const demoRole = store.get("role") === "responder" ? "responder" : "coordinator";
+let role = publicEntry ? "public" : cloudAuth ? (cognito.signedIn() ? null : "public") : demoRole;
 // Region shown to coordinators: a city index, or null for all regions.
 let city = store.get("city", null),
   full;
 if (city != null && !cities[city]) city = null;
 let teamId = store.get("team", 0),
   state,
-  page = 0,
+  page = view === "track" ? 1 : 0,
   filter = "All",
   expanded = false,
   toastTimer,
@@ -225,7 +228,8 @@ const codes = () => store.get("codes", []);
 async function api(path, payload) {
   const headers = { "Content-Type": "application/json" };
   if (cloudAuth) {
-    const token = await cognito.idToken(config);
+    // A staff member can also open the public form without sharing staff data.
+    const token = publicEntry ? null : await cognito.idToken(config);
     if (token) headers.Authorization = "Bearer " + token;
   } else {
     headers["X-Role"] = role;
@@ -642,20 +646,24 @@ function weatherPage() {
 
 // ---- Public views ----
 function requestHelp() {
-  return `<article class="intake"><h2>${icon("megaphone")} ${t("Request help")}</h2><div class="body">${intakeForm()}</div></article>`;
+  return `<article class="intake"><div class="body">${intakeForm()}</div></article>`;
 }
 function myRequests() {
+  return `<article><h2>${icon("search")} ${t("Track request")}</h2>
+ <form class="body track" id="trackForm" novalidate><label>${t("Tracking code")}<input name="code" placeholder="1050-ab12cd34" autocomplete="off" spellcheck="false"></label><button class="primary">${t("Track request")}</button><p role="alert"></p></form></article>
+ <article class="tracked">${trackedRequests()}</article>`;
+}
+function trackedRequests() {
   const list = state.requests;
   const code = (r) => codes().find((c) => c.startsWith(r.id + "-"));
-  return `<article><h2>${t("My requests")}</h2>${
+  return (
     list
       .map(
         (r) =>
           `<div class="row static"><b class="type ${r.need}">${typeIcon(r.need)}</b><div><strong>${escape(r.title)}</strong><small>#${r.id} · ${zoneName(r.zone)} · ${age(r.created)} · ${t("code")} <code>${escape(code(r))}</code></small></div><div class="right"><span class="status ${r.status === "Resolved" ? "free" : r.status === "Assigned" ? "busy" : "wait"}">${r.status === "Assigned" ? t("Help assigned") + " · " + escape(teamOf(r.team)?.name) : r.status === "Pending" ? t("Being reviewed") : t("Resolved")}</span></div></div>`,
       )
       .join("") || `<p class="empty">${t("Requests you submit appear here with live status.")}</p>`
-  }</article>
- <article><h2>${icon("ticket")} ${t("Track a request from another device")}</h2><form class="body track" id="trackForm" novalidate><label>${t("Tracking code")}<input name="code" placeholder="1050-ab12cd34" autocomplete="off" spellcheck="false"></label><button class="ghost">${t("Add")}</button><p role="alert"></p></form></article>`;
+  );
 }
 
 const pages = {
@@ -676,11 +684,14 @@ function focusSelector() {
 function chrome() {
   document.documentElement.lang = lang();
   $("#lang").innerHTML = languages.map(([code, name]) => `<option value="${code}" ${code === lang() ? "selected" : ""}>${name}</option>`).join("");
-  $(".role").hidden = cloudAuth;
+  $(".role").hidden = cloudAuth || publicEntry;
+  $(".staff-link").hidden = !publicEntry;
+  $(".staff-link").textContent = t("Dashboard");
+  $("#simulation").textContent = t("Training simulation");
   $(".role small").textContent = t("View as");
   for (const o of $("#role").options) o.textContent = t(o.dataset.label);
   const account = $("#account");
-  account.hidden = !cloudAuth;
+  account.hidden = !cloudAuth || publicEntry;
   if (cloudAuth) {
     const me = state?.me;
     account.innerHTML = cognito.signedIn()
@@ -714,6 +725,13 @@ function draw() {
     )
     .join("");
   $("h1").textContent = role === "coordinator" && !page ? t("Command center") : t(tabs[page][0]);
+  document.title = "WinterRescue · " + $("h1").textContent;
+  document.body.classList.toggle("public", role === "public");
+  if (publicEntry) {
+    const url = new URL(location.href);
+    url.searchParams.set("view", page ? "track" : "request");
+    if (url.href !== location.href) history.replaceState(null, "", url);
+  }
   $("[data-action=new]").hidden = role !== "coordinator";
   $("[data-action=events]").hidden = role === "public";
   const lastSeen = store.get("seen-" + role, 0),
@@ -726,7 +744,10 @@ function draw() {
     .map((tm) => `<option value="${tm.id}" ${tm.id === teamId ? "selected" : ""}>${t(cities[teamCity(tm)][0])} · ${tm.name}</option>`)
     .join("");
   const formOpen = role === "public" && page === 0 && $("#content form");
-  if (!formOpen) $("#content").innerHTML = pages[role][page]();
+  if (role === "public" && page === 1 && $("#trackForm")) {
+    // Live updates should leave a partially entered tracking code intact.
+    $(".tracked").innerHTML = trackedRequests();
+  } else if (!formOpen) $("#content").innerHTML = pages[role][page]();
   if ($("#filter"))
     $("#filter").onchange = (e) => {
       filter = e.target.value;
@@ -781,10 +802,16 @@ function bindTrack(form) {
     }
     store.set("codes", [code, ...codes().filter((c) => c !== code)].slice(0, 50));
     await refresh();
+    if (!form.isConnected) return;
     if (!state.requests.some((r) => code.startsWith(r.id + "-"))) {
       store.set("codes", codes().filter((c) => c !== code));
-      $("#trackForm [role=alert]").textContent = t("No request matches that code");
-    } else notify(t("Request added to My requests"));
+      alert.textContent = t("No request matches that code");
+    } else {
+      form.reset();
+      form.code.removeAttribute("aria-invalid");
+      alert.textContent = "";
+      notify(t("Request added to My requests"));
+    }
   };
 }
 
@@ -1060,6 +1087,7 @@ document.onclick = async (e) => {
     } else signInDialog();
     return;
   }
+  if (b.dataset.action === "close") return modal.close();
   if (!state) return;
   const { action, page: p, filter: f, request, team, resolve, city: c } = b.dataset;
   if (c) return pickCity(c === "all" ? null : +c);
@@ -1077,7 +1105,6 @@ document.onclick = async (e) => {
   if (team) showTeam(+team);
   if (action === "new") intake();
   if (action === "plan") planDialog();
-  if (action === "close") modal.close();
   if (action === "weather") {
     const w = state.weather[0];
     show(
@@ -1222,4 +1249,7 @@ function connect() {
     stream.onerror = () => live(false);
   }
 }
+chrome();
+createIcons({ icons });
 connect();
+if (cloudAuth && !publicEntry && !cognito.signedIn()) signInDialog();

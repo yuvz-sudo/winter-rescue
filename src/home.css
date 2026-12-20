@@ -1,0 +1,804 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --navy: #10294b;
+  --blue: #185fbb;
+  --text: #405771;
+  --line: #d9e4ef;
+  --ice: #e9f5ff;
+  color: var(--navy);
+  font:
+    500 16px/1.55 "DM Sans Variable",
+    sans-serif;
+}
+body,
+h1,
+h2,
+h3,
+p,
+ol {
+  margin: 0;
+}
+.wrap {
+  width: min(86%, 1250px);
+  margin-inline: auto;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a,
+.language,
+header .wrap,
+footer,
+nav,
+.tools,
+.actions,
+.location,
+.notice,
+summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+.skip {
+  position: absolute;
+  z-index: 1;
+  background: white;
+  padding: 12px;
+  top: -90px;
+}
+.skip:focus {
+  top: 6px;
+}
+header .wrap,
+footer {
+  min-height: 82px;
+  justify-content: space-between;
+}
+.brand {
+  font-size: 25px;
+  letter-spacing: -1.15px;
+  font-weight: 840;
+  gap: 8px;
+}
+.brand svg {
+  width: 36px;
+  height: 36px;
+  color: var(--blue);
+  stroke-width: 2.3;
+}
+nav,
+.tools,
+footer {
+  font-size: 15px;
+  font-weight: 650;
+}
+nav {
+  gap: clamp(22px, 3vw, 48px);
+}
+nav a {
+  padding-block: 10px;
+  position: relative;
+}
+nav a[aria-current],
+nav a:hover,
+footer a:hover {
+  color: var(--blue);
+}
+nav a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+  border-radius: 4px;
+}
+.tools {
+  gap: 28px;
+}
+.language {
+  position: relative;
+  gap: 0;
+}
+.language svg {
+  position: absolute;
+  pointer-events: none;
+  width: 18px;
+}
+.language svg:last-child {
+  right: 0;
+  width: 15px;
+}
+select {
+  cursor: pointer;
+  padding: 10px 19px 10px 25px;
+  color: inherit;
+  font: inherit;
+  border: none;
+  appearance: none;
+  background: transparent;
+}
+.dashboard {
+  background: var(--navy);
+  color: white;
+  padding: 12px 20px;
+  border-radius: 10px;
+  line-height: 1.4;
+}
+.dashboard svg {
+  width: 18px;
+  height: 18px;
+}
+.dashboard:hover {
+  background: #1e4676;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--ice);
+}
+.hero::before {
+  position: absolute;
+  z-index: -3;
+  inset: 0;
+  content: "";
+  background:
+    linear-gradient(90deg, #eff8ffc9 0%, #edf7ffab 30%, transparent 51%),
+    url("./winter-rescue.webp") 60% center / cover no-repeat;
+}
+.hero .wrap {
+  padding-block: clamp(72px, 7vw, 135px) clamp(90px, 8.25vw, 150px);
+}
+.location {
+  width: fit-content;
+  padding: 6px 14px;
+  border: 1px solid #afcfee;
+  border-radius: 30px;
+  font-size: 14px;
+  font-weight: 720;
+  color: #104f95;
+  background: #ffffff85;
+}
+.location svg {
+  width: 18px;
+}
+h1 span {
+  display: block;
+}
+h1 {
+  margin-block: 24px 20px;
+  font-size: clamp(64px, 6.45vw, 96px);
+  line-height: 1.02;
+  letter-spacing: -0.071em;
+  font-weight: 800;
+}
+.intro {
+  color: #324b67;
+  font-size: clamp(18px, 1.46vw, 22px);
+  line-height: 1.5;
+  max-width: 24em;
+  letter-spacing: -0.015em;
+}
+.actions {
+  gap: 14px;
+  margin-block: 32px 21px;
+}
+.actions a {
+  justify-content: center;
+  min-height: 56px;
+  padding: 14px 26px;
+  border-radius: 11px;
+  font-size: 17px;
+  font-weight: 730;
+  gap: 10px;
+}
+.actions svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.2;
+}
+.request {
+  background: #d9371c;
+  color: white;
+  box-shadow: 0 4px 10px #bd382427;
+}
+.request:hover {
+  background: #bd2c15;
+}
+.track {
+  border: 1.5px solid #98aec6;
+  background: #ffffffde;
+}
+.track:hover {
+  border-color: var(--blue);
+  background: white;
+  color: var(--blue);
+}
+.notice {
+  color: #40546e;
+  font-size: 14px;
+  gap: 7px;
+}
+.notice svg {
+  width: 16px;
+}
+.notice strong {
+  color: var(--navy);
+  font-weight: 800;
+}
+#how-it-works,
+#faq {
+  padding-block: clamp(56px, 5vw, 88px) 90px;
+}
+h2 {
+  text-align: center;
+  font-size: clamp(32px, 2.75vw, 44px);
+  line-height: 1.2;
+  letter-spacing: -0.045em;
+  font-weight: 780;
+  margin-bottom: 38px;
+}
+ol {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0;
+}
+li {
+  position: relative;
+  text-align: center;
+  padding: 0 6%;
+}
+.journey {
+  position: relative;
+}
+.trail {
+  position: absolute;
+  left: 16.666%;
+  top: -5px;
+  width: 66.666%;
+  height: 80px;
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.trail .dashes {
+  stroke: #b2cfea;
+  stroke-dasharray: 0.006 0.012;
+}
+.trail .runner {
+  stroke: #2878ca;
+  stroke-dasharray: 0.05 1;
+  stroke-dashoffset: 0.05;
+}
+.symbol {
+  width: 70px;
+  height: 70px;
+  margin: 0 auto 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ice);
+  color: var(--blue);
+}
+.symbol svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.85;
+}
+h3 {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  margin-bottom: 7px;
+}
+li p,
+details p {
+  color: var(--text);
+  max-width: 34ch;
+  margin-inline: auto;
+}
+#faq {
+  background: #f4f9fe;
+}
+#faq .wrap {
+  max-width: 820px;
+}
+details {
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  list-style: none;
+  cursor: pointer;
+  justify-content: space-between;
+  padding: 20px 0;
+  font-weight: 680;
+  font-size: 18px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:hover,
+summary svg {
+  color: var(--blue);
+}
+details[open] svg {
+  transform: rotate(45deg);
+}
+details p {
+  max-width: none;
+  padding: 0 35px 24px 0;
+}
+footer .brand {
+  font-size: 19px;
+}
+footer .brand svg {
+  width: 28px;
+}
+:root:not(:lang(en)) :is(h1, h2, h3) {
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+:root:not(:lang(en)) h1 {
+  font-size: clamp(44px, 4.5vw, 72px);
+}
+@media (max-width: 1120px) {
+  .wrap {
+    width: 90%;
+  }
+  .tools {
+    gap: 18px;
+  }
+  .hero::before {
+    background-position:
+      center,
+      50% center;
+  }
+  .hero .wrap {
+    padding-block: 60px 80px;
+  }
+  .actions a {
+    font-size: 16px;
+    padding-inline: 20px;
+  }
+  .intro {
+    max-width: 22em;
+  }
+}
+@media (max-width: 960px) {
+  .brand {
+    font-size: 21px;
+  }
+  .brand svg {
+    width: 29px;
+    height: 29px;
+  }
+  .dashboard {
+    padding: 10px 13px;
+  }
+  nav,
+  .tools {
+    font-size: 14px;
+    gap: 14px;
+  }
+  .hero::before {
+    background-image:
+      linear-gradient(90deg, #ebf6ff 0%, #ebf6ffe6 42%, transparent 64%),
+      url("./winter-rescue.webp");
+    background-position:
+      center,
+      54% center;
+  }
+  h1 {
+    font-size: 56px;
+  }
+  .hero .wrap {
+    padding-block: 48px 74px;
+  }
+  .intro {
+    max-width: 350px;
+    font-size: 17px;
+  }
+  .actions a {
+    min-height: 50px;
+    padding: 11px 17px;
+  }
+  .actions {
+    gap: 10px;
+  }
+  .notice {
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) {
+  header .wrap {
+    flex-wrap: wrap;
+    padding-top: 14px;
+    gap: 7px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    gap: 8vw;
+  }
+  nav a {
+    padding: 9px 0 12px;
+  }
+  .hero {
+    text-align: center;
+    padding-bottom: min(72vw, 415px);
+  }
+  .hero::before {
+    top: auto;
+    height: min(76vw, 445px);
+    background-image:
+      linear-gradient(var(--ice) 4%, transparent 25%),
+      url("./winter-rescue.webp");
+    background-position:
+      center,
+      88% bottom;
+    background-size: cover;
+  }
+  .hero .wrap {
+    padding-block: 38px 0;
+  }
+  .actions,
+  .notice {
+    justify-content: center;
+  }
+  .location {
+    margin-inline: auto;
+    font-size: 13px;
+    gap: 8px;
+  }
+
+  h1 {
+    margin: 17px 0;
+    font-size: clamp(41px, 13.5vw, 70px);
+  }
+  :root:not(:lang(en)) h1 {
+    font-size: clamp(34px, 8.5vw, 50px);
+  }
+  .intro {
+    margin-inline: auto;
+    max-width: 24em;
+    font-size: 16px;
+  }
+  .actions {
+    margin: 24px 0 15px;
+  }
+  .actions a {
+    padding: 12px 14px;
+    gap: 7px;
+    font-size: 15px;
+  }
+  .actions svg {
+    width: 19px;
+  }
+  .notice {
+    font-size: 12px;
+    gap: 5px;
+  }
+  #how-it-works,
+  #faq {
+    padding: 38px 0 46px;
+  }
+  h2 {
+    margin-bottom: 26px;
+  }
+  ol {
+    grid-template-columns: 1fr;
+    gap: 30px;
+    max-width: 460px;
+    margin: auto;
+  }
+  li {
+    text-align: left;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 54px 1fr;
+    column-gap: 16px;
+  }
+  .trail {
+    display: none;
+  }
+  .symbol {
+    grid-row: span 2;
+    width: 54px;
+    height: 54px;
+  }
+  .symbol svg {
+    width: 26px;
+    height: 26px;
+  }
+  li p {
+    max-width: none;
+    margin: 0;
+  }
+  li p,
+  details p {
+    font-size: 15px;
+  }
+  h3 {
+    font-size: 19px;
+    margin-bottom: 3px;
+  }
+  summary {
+    font-size: 16px;
+  }
+}
+@media (max-width: 535px) {
+  .tools {
+    gap: 10px;
+  }
+  .language select {
+    width: 34px;
+    min-height: 40px;
+    padding: 0;
+    color: transparent;
+  }
+  option {
+    color: var(--navy);
+  }
+  .dashboard {
+    padding: 10px 12px;
+    gap: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 390px) {
+  .brand {
+    font-size: 18px;
+    gap: 4px;
+  }
+  .brand svg {
+    width: 25px;
+  }
+  .dashboard svg {
+    display: none;
+  }
+  .actions a {
+    font-size: 14px;
+    padding-inline: 10px;
+  }
+  .notice {
+    font-size: 11.5px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The illustration stays in place as the light and wind change. */
+.hero canvas,
+.hero::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hero::after {
+  content: "";
+  z-index: -2;
+  background:
+    radial-gradient(ellipse at 56% -15%, #49fed980, transparent 33%),
+    linear-gradient(108deg, #061a39 8%, #082859ee 36%, #0723679c 78%, #0e265745);
+  opacity: 0;
+}
+.hero canvas {
+  z-index: -1;
+  mask-image: linear-gradient(90deg, #0003 15%, black 66%);
+}
+.hero[data-scene="sun"]::before {
+  filter: saturate(1.16) sepia(0.18) brightness(1.04);
+}
+.hero[data-scene="moon"]::before {
+  filter: saturate(0.85) brightness(0.69);
+}
+.hero[data-scene="moon"]::after {
+  opacity: 1;
+}
+.hero[data-scene="moon"] :is(h1, .intro, .notice, strong, .location) {
+  color: white;
+}
+.hero[data-scene="moon"] .location {
+  background: #112f54a6;
+  border-color: #96c8f579;
+}
+.weather {
+  position: absolute;
+  bottom: 28px;
+  right: 4%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 40px;
+  border: 1px solid #ffffff80;
+  background: #0b264cd6;
+  color: white;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 5px 22px #07254730;
+}
+.weather button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.weather svg {
+  width: 18px;
+}
+.weather button:not([aria-pressed="true"]):hover {
+  background: #ffffff30;
+}
+.weather [aria-pressed="true"] {
+  background: white;
+  color: #104f95;
+}
+.weather .motion {
+  margin-left: 9px;
+  position: relative;
+}
+.motion::before {
+  content: "";
+  position: absolute;
+  height: 20px;
+  left: -7px;
+  border-left: 1px solid #ffffff60;
+}
+.motion svg {
+  width: 16px;
+  fill: currentColor;
+}
+body:not(.paused) .motion svg:last-child,
+.paused .motion svg:first-child {
+  display: none;
+}
+.weather button:focus-visible {
+  outline-color: white;
+  outline-offset: 1px;
+}
+@media (max-width: 760px) {
+  .weather {
+    right: 16px;
+    bottom: 14px;
+    padding: 4px;
+  }
+  .weather button {
+    height: 34px;
+    width: 34px;
+  }
+  .hero canvas {
+    mask-image: linear-gradient(#0003 25%, black 72%);
+  }
+  .hero::after {
+    background: linear-gradient(#071d40 20%, #0a2a59 53%, #0c245944 88%);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes relay {
+  from {
+    stroke-dashoffset: 0.05;
+  }
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes signal {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 #196eca00;
+  }
+  24% {
+    box-shadow: 0 0 0 6px #196eca40;
+    transform: scale(1.12);
+  }
+  80% {
+    box-shadow: 0 0 0 20px #196eca00;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero::after,
+  .hero::before {
+    transition:
+      opacity 0.8s,
+      filter 0.8s;
+  }
+  .hero :is(h1, .intro, .notice, strong, .location) {
+    transition:
+      color 0.5s,
+      background 0.5s;
+  }
+  .hero .location,
+  h1 span,
+  .intro,
+  .actions,
+  .notice {
+    animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+  h1 span {
+    animation-delay: 0.08s;
+  }
+  h1 span + span {
+    animation-delay: 0.16s;
+  }
+  .intro {
+    animation-delay: 0.23s;
+  }
+  .actions,
+  .notice {
+    animation-delay: 0.3s;
+  }
+  .actions a,
+  .dashboard,
+  .weather button,
+  summary svg,
+  .symbol,
+  .brand svg {
+    transition:
+      transform 0.28s,
+      box-shadow 0.28s,
+      background-color 0.28s;
+  }
+  .brand:hover svg {
+    transform: rotate(60deg);
+  }
+  .actions a:hover,
+  .dashboard:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px #16385426;
+  }
+  .arrived .trail .runner {
+    animation: relay 2.4s ease-in-out both;
+  }
+  .arrived .symbol {
+    animation: signal 0.85s ease-out;
+  }
+  .arrived li:nth-child(2) .symbol {
+    animation-delay: 1s;
+  }
+  .arrived li:nth-child(3) .symbol {
+    animation-delay: 2s;
+  }
+  .paused .journey * {
+    animation-play-state: paused;
+  }
+  li:hover .symbol {
+    transform: translateY(-5px);
+    background: #d2eaff;
+  }
+  details[open] p {
+    animation: rise 0.28s ease-out;
+  }
+}

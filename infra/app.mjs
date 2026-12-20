@@ -40,8 +40,14 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 class WinterRescueStack extends Stack {
   constructor(scope, id, props) {
     super(scope, id, props);
-    // Context (-c) or, for values kept out of git, WR_* variables from the project .env.
-    const fromEnv = { senderEmail: "WR_SENDER_EMAIL", emailTo: "WR_EMAIL_TO", forecastEndpoint: "WR_FORECAST_ENDPOINT", alertEmail: "WR_ALERT_EMAIL" };
+    // Explicit CDK context (-c) takes precedence over deployment environment variables.
+    const fromEnv = {
+      bedrockModel: "BEDROCK_MODEL_ID",
+      senderEmail: "WR_SENDER_EMAIL",
+      emailTo: "WR_EMAIL_TO",
+      forecastEndpoint: "WR_FORECAST_ENDPOINT",
+      alertEmail: "WR_ALERT_EMAIL",
+    };
     const ctx = (k) => this.node.tryGetContext(k) ?? (process.env[fromEnv[k]] || undefined);
     const alertEmail = ctx("alertEmail");
     const senderEmail = ctx("senderEmail");
@@ -224,8 +230,8 @@ class WinterRescueStack extends Stack {
       EVENT_BUS_NAME: bus.eventBusName,
       INTAKE_QUEUE_URL: queue.queueUrl,
       BEDROCK_MODEL_ID: bedrockModel,
-      TRANSCRIBE_LANGUAGE: "en-IN",
-      LOCATION_ROUTES: "on",
+      TRANSCRIBE_LANGUAGE: process.env.TRANSCRIBE_LANGUAGE || "en-IN",
+      LOCATION_ROUTES: process.env.LOCATION_ROUTES || "on",
       COGNITO_USER_POOL_ID: pool.userPoolId,
       COGNITO_CLIENT_ID: client.userPoolClientId,
       ...(forecastEndpoint ? { FORECAST_ENDPOINT: forecastEndpoint } : {}),

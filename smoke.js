@@ -29,6 +29,29 @@ try {
     page.setDefaultTimeout(5000);
     page.on("pageerror", (e) => console.error(e.message));
     await page.goto("http://127.0.0.1:5184");
+    await page.locator(".hero").waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForSelector("body.paused");
+    await page.click('[data-mode="sun"]');
+    await page.waitForSelector('[data-mode="sun"][aria-pressed=true]');
+    await page.click('[data-mode="moon"]');
+    await page.waitForSelector('.hero[data-scene="moon"]');
+    await page.screenshot({ path: ".local/night-" + page.viewportSize().width + ".png" });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForSelector("body:not(.paused)");
+    await page.click(".motion");
+    await page.waitForSelector("body.paused");
+    await page.click('[data-mode="snow"]');
+    await page.click(".motion");
+    await page.evaluate(() => Promise.all(
+      document.querySelector(".hero").getAnimations({ subtree: true }).map((a) => a.finished),
+    ));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({
+      path: ".local/home-" + page.viewportSize().width + ".png",
+      fullPage: true,
+    });
+    await page.click(".dashboard");
     await page.waitForSelector(".row");
     assert.equal(
       await page.evaluate(
@@ -77,6 +100,7 @@ try {
   await second.fill("[name=title]", "Public heating outage");
   await second.click("form .primary");
   await second.locator(".row").filter({ hasText: "Public heating outage" }).filter({ hasText: "Being reviewed" }).waitFor();
+  const code = await second.locator(".tracked code").first().innerText();
   assert.equal(await second.locator("[data-action=new]").isVisible(), false);
   // Field team resolves its own assignment.
   const busy = await first.evaluate(async () =>
@@ -86,10 +110,37 @@ try {
   await second.selectOption("#teamPick", String(busy.id));
   await second.click(`[data-resolve="${busy.busy}"]`);
   await second.locator(".empty").filter({ hasText: "No active assignments" }).waitFor();
+  // A visitor can track a request from another browser without a staff role.
+  await first.click(".brand");
+  await first.click(".track");
+  await first.fill("[name=code]", code);
+  await first.click("#trackForm button");
+  await first.locator(".tracked").filter({ hasText: "Public heating outage" }).waitFor();
+  assert.equal(await first.locator(".tracked .row").count(), 1);
+  await second.click(".brand");
+  await second.click("summary >> nth=0");
+  await second.locator("details[open] p").waitFor();
+  await second.selectOption("#lang", "mr");
+  await second.click(".request");
+  await second.waitForSelector(".intake");
+  assert.equal(await second.locator("html").getAttribute("lang"), "mr");
+  assert.equal(await second.locator("#role").isVisible(), false);
   const denied = await second.evaluate(async () =>
     (await fetch("/api/change", { method: "POST", headers: { "Content-Type": "application/json", "X-Role": "public" }, body: JSON.stringify({ action: "resolve", id: 1 }) })).status,
   );
   assert.equal(denied, 403);
+  // Exercise the hosted sign-in entry without contacting Cognito.
+  await first.route("**/config.json", (route) =>
+    route.fulfill({ json: { userPoolId: "demo" } }),
+  );
+  await first.route("**/api/state", (route) =>
+    route.continue({ headers: { ...route.request().headers(), "x-role": "public" } }),
+  );
+  await first.click(".staff-link");
+  await first.waitForSelector("dialog[open] #signIn");
+  await first.click("dialog [data-action=close]");
+  await first.waitForSelector(".intake");
+  assert.equal(await first.locator("#role").isVisible(), false);
   const saved = JSON.parse(fs.readFileSync(".local/smoke-" + process.pid + ".json"));
   assert.equal(saved.requests.find((r) => r.title === "Test stranded driver").status, "Resolved");
   assert.equal(saved.requests[0].title, "Public heating outage");

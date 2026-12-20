@@ -18,3 +18,4 @@ recordings/
 .local/
 cdk.out/
 infra/cdk.out/
+.agents/
