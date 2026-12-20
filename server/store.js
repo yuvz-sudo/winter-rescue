@@ -11,7 +11,7 @@ import {
   TransactWriteCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { seed, seedWeather, region } from "../src/model.js";
+import { seed, seedWeather, region, addRegions } from "../src/model.js";
 
 export class Conflict extends Error {
   name = "Conflict";
@@ -40,6 +40,7 @@ export function fileStore(file) {
     state = seed();
   }
   upgrade(state);
+  if (addRegions(state)) fs.writeFileSync(file, JSON.stringify(state));
   return {
     kind: "file",
     async load() {
@@ -97,13 +98,24 @@ export function dynamoStore(table) {
       }
       return load();
     }
-    return upgrade({
+    const state = upgrade({
       ...meta.data,
       version: meta.version,
       requests: items.filter((i) => i.sk.startsWith("REQ#")).map((i) => i.data).sort((a, b) => b.id - a.id),
       teams: items.filter((i) => i.sk.startsWith("TEAM#")).map((i) => i.data).sort((a, b) => a.id - b.id),
       events: events.map((i) => i.data),
     });
+    // One-time upgrade to new regions, written like any other change.
+    const next = structuredClone(state);
+    if (addRegions(next)) {
+      try {
+        await save(next, state);
+      } catch (e) {
+        if (!(e instanceof Conflict)) throw e;
+      }
+      return load();
+    }
+    return state;
   }
   async function save(next, prev, first = false) {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

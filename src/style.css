@@ -1360,8 +1360,9 @@ code {
     display: none;
   }
 }
+
 @media (max-width: 1130px) {
-  header {
+  body > header {
     height: auto;
     flex-wrap: wrap;
     gap: 8px;
@@ -1438,4 +1439,442 @@ code {
   .body {
     padding: 15px;
   }
+}
+
+/* ---- Structured situation report ---- */
+.reportHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.reportHead h2 {
+  padding: 0;
+  border: 0;
+  margin: 0 0 4px;
+}
+.reportActions {
+  display: flex;
+  gap: 8px;
+}
+.reportActions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+}
+.reportKpis {
+  grid-template-columns: repeat(5, 1fr);
+  padding: 18px 22px 22px;
+  margin: 0;
+}
+.reportKpis .kpi {
+  box-shadow: none;
+  background: #f7f9fc;
+}
+.reportKpis .kpi span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reportKpis .kpi svg {
+  width: 15px;
+  height: 15px;
+}
+.report-briefing {
+  margin-top: 20px;
+}
+.prose {
+  padding: 6px 22px 10px;
+  color: #33445e;
+  line-height: 1.65;
+  max-width: 80ch;
+}
+.prose p {
+  margin: 0 0 12px;
+}
+.prose h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  color: #17263f;
+}
+ol.actions {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  counter-reset: act;
+  display: grid;
+  gap: 8px;
+}
+ol.actions li {
+  counter-increment: act;
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  background: #f4f7ff;
+  border: 1px solid #dfe8fb;
+  border-radius: 10px;
+}
+ol.actions li::before {
+  content: counter(act);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: white;
+  font-weight: 700;
+  font-size: 13px;
+}
+.report ~ .grid.two,
+.report ~ article {
+  margin-top: 20px;
+}
+.tableWrap {
+  overflow-x: auto;
+}
+.rtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.rtable th {
+  text-align: left;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #f7f9fc;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.rtable td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.rtable tr:last-child td {
+  border-bottom: 0;
+}
+.rtable .num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rtable .why {
+  color: var(--muted);
+  min-width: 180px;
+}
+.scorecell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+}
+.scorecell .meter {
+  flex: 1;
+  margin: 0;
+}
+.needcell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.needcell svg {
+  width: 15px;
+  height: 15px;
+}
+.linkish {
+  font-weight: 700;
+  color: #17263f;
+  text-align: left;
+}
+.linkish:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.muted {
+  color: var(--muted);
+}
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 8px 22px 16px;
+}
+.timeline li {
+  display: grid;
+  grid-template-columns: 56px 86px 1fr;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--line);
+  align-items: baseline;
+}
+.timeline li:last-child {
+  border-bottom: 0;
+}
+.timeline time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.timeline .kind {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #274fb2;
+}
+.timeline .alert .kind {
+  color: #b4231f;
+}
+.timeline .resolved .kind {
+  color: #18794e;
+}
+.rawReport {
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+}
+.rawReport summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 22px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.rawReport summary svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 1020px) {
+  .reportKpis {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .reportKpis {
+    grid-template-columns: 1fr 1fr;
+  }
+  .timeline li {
+    grid-template-columns: 48px 1fr;
+  }
+  .timeline li > span:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media print {
+  header,
+  footer,
+  .heading,
+  .reportActions,
+  .briefing h2 button,
+  .skip,
+  #toast,
+  dialog {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+  main {
+    width: 100%;
+    margin: 0;
+  }
+  article,
+  .rawReport {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+  .grid.two {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rawReport:not([open]) {
+    display: none;
+  }
+}
+.reportHead h2 {
+  height: auto;
+  justify-content: flex-start;
+}
+.reportHead small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.prose p {
+  padding: 0;
+  color: #33445e;
+}
+.timeline li.empty {
+  display: block;
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  /* Keep the essential columns on phones; full detail stays on desktop and in print. */
+  .rt-risk :is(th, td):nth-child(4),
+  .rt-open :is(th, td):nth-child(n + 5),
+  .rt-res :is(th, td):nth-child(2),
+  .rt-wx :is(th, td):nth-child(5) {
+    display: none;
+  }
+  .rtable th,
+  .rtable td {
+    padding: 10px 10px;
+  }
+  .rtable .linkish {
+    min-width: 0;
+  }
+}
+.prose h3:first-child {
+  margin-top: 4px;
+}
+.prose h3 {
+  font-size: 15px;
+}
+ul.bullets {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+/* ---- Regions ---- */
+.regions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.regionCard {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  padding: 12px 14px;
+  min-height: 72px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: white;
+  box-shadow: 0 2px 5px #19294b05;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.regionCard > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.regionCard strong {
+  font-size: 15px;
+}
+.regionCard small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.regionCard small svg {
+  width: 13px;
+  height: 13px;
+}
+.regionCard:hover {
+  border-color: #b9c9ea;
+}
+.regionCard.on {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px #145fe326;
+}
+#city {
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+  min-height: 32px;
+  background: white;
+}
+#place {
+  font-weight: 600;
+}
+.cityLabel span {
+  cursor: pointer;
+  font-weight: 700;
+}
+@media (max-width: 1180px) {
+  .regions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .regions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.regionCard small {
+  display: block;
+}
+.regionCard small svg {
+  vertical-align: -2px;
+  margin-right: 2px;
+}
+.sub span {
+  white-space: nowrap;
+}
+.cityPin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: white;
+  font-weight: 800;
+  font-size: 14px;
+  border: 3px solid white;
+  box-shadow: 0 2px 8px #19294b40;
+  cursor: pointer;
+}
+.cityPin.Critical { background: #d92d42; }
+.cityPin.High { background: #c25e00; }
+.cityPin.Medium { background: #8a6d00; }
+.cityPin.Low { background: #5b6b84; }
+.cityPin > span {
+  position: absolute;
+  left: 50%;
+  top: 40px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: white;
+  color: #17263f;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px #19294b30;
+}
+.cityPin.r > span,
+.cityPin.l > span {
+  top: 5px;
+  transform: none;
+}
+.cityPin.r > span {
+  left: 40px;
+}
+.cityPin.l > span {
+  left: auto;
+  right: 40px;
 }

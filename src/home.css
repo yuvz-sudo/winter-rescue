@@ -36,7 +36,6 @@ nav,
 .tools,
 .actions,
 .location,
-.location span,
 .notice,
 summary {
   display: flex;
@@ -147,11 +146,12 @@ select {
 .hero {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   background: var(--ice);
 }
 .hero::before {
   position: absolute;
-  z-index: -1;
+  z-index: -3;
   inset: 0;
   content: "";
   background:
@@ -159,47 +159,36 @@ select {
     url("./winter-rescue.webp") 60% center / cover no-repeat;
 }
 .hero .wrap {
-  padding-block: clamp(64px, 6.25vw, 110px);
+  padding-block: clamp(72px, 7vw, 135px) clamp(90px, 8.25vw, 150px);
 }
 .location {
+  width: fit-content;
+  padding: 6px 14px;
+  border: 1px solid #afcfee;
+  border-radius: 30px;
   font-size: 14px;
-  font-weight: 700;
-  color: #254568;
-  gap: 15px;
-}
-.location span {
-  gap: 6px;
+  font-weight: 720;
+  color: #104f95;
+  background: #ffffff85;
 }
 .location svg {
-  color: var(--blue);
-  width: 17px;
-  stroke-width: 2.3;
+  width: 18px;
 }
-.location span + span {
-  border-left: 1px solid #9db5cf;
-  padding-left: 15px;
-  line-height: 1.1;
-}
-.location span + span::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #226fcb;
-  margin-right: 2px;
+h1 span {
+  display: block;
 }
 h1 {
   margin-block: 24px 20px;
-  font-size: clamp(64px, 6.1vw, 92px);
+  font-size: clamp(64px, 6.45vw, 96px);
   line-height: 1.02;
-  letter-spacing: -0.066em;
+  letter-spacing: -0.071em;
   font-weight: 800;
 }
 .intro {
   color: #324b67;
   font-size: clamp(18px, 1.46vw, 22px);
   line-height: 1.5;
-  max-width: 23em;
+  max-width: 24em;
   letter-spacing: -0.015em;
 }
 .actions {
@@ -251,7 +240,7 @@ h1 {
 }
 #how-it-works,
 #faq {
-  padding-block: clamp(48px, 4vw, 76px) 74px;
+  padding-block: clamp(56px, 5vw, 88px) 90px;
 }
 h2 {
   text-align: center;
@@ -272,18 +261,27 @@ li {
   text-align: center;
   padding: 0 6%;
 }
-li + li::before {
+.journey {
+  position: relative;
+}
+.trail {
   position: absolute;
-  content: "";
-  width: calc(100% - 130px);
-  left: calc(-50% + 65px);
-  top: 34px;
-  height: 2px;
-  background: repeating-linear-gradient(
-    90deg,
-    #b3cce5 0 6px,
-    transparent 6px 13px
-  );
+  left: 16.666%;
+  top: -5px;
+  width: 66.666%;
+  height: 80px;
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.trail .dashes {
+  stroke: #b2cfea;
+  stroke-dasharray: 0.006 0.012;
+}
+.trail .runner {
+  stroke: #2878ca;
+  stroke-dasharray: 0.05 1;
+  stroke-dashoffset: 0.05;
 }
 .symbol {
   width: 70px;
@@ -369,7 +367,7 @@ footer .brand svg {
       50% center;
   }
   .hero .wrap {
-    padding-block: 54px;
+    padding-block: 60px 80px;
   }
   .actions a {
     font-size: 16px;
@@ -407,7 +405,7 @@ footer .brand svg {
     font-size: 56px;
   }
   .hero .wrap {
-    padding-block: 48px;
+    padding-block: 48px 74px;
   }
   .intro {
     max-width: 350px;
@@ -451,27 +449,25 @@ footer .brand svg {
       url("./winter-rescue.webp");
     background-position:
       center,
-      91% bottom;
+      88% bottom;
     background-size: cover;
   }
   .hero .wrap {
     padding-block: 38px 0;
   }
-  .location,
   .actions,
   .notice {
     justify-content: center;
   }
   .location {
+    margin-inline: auto;
     font-size: 13px;
-    gap: 10px;
+    gap: 8px;
   }
-  .location span + span {
-    padding-left: 10px;
-  }
+
   h1 {
     margin: 17px 0;
-    font-size: clamp(43px, 12.3vw, 64px);
+    font-size: clamp(41px, 13.5vw, 70px);
   }
   :root:not(:lang(en)) h1 {
     font-size: clamp(34px, 8.5vw, 50px);
@@ -516,7 +512,7 @@ footer .brand svg {
     grid-template-columns: 54px 1fr;
     column-gap: 16px;
   }
-  li + li::before {
+  .trail {
     display: none;
   }
   .symbol {
@@ -585,5 +581,224 @@ footer .brand svg {
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+}
+
+/* The illustration stays in place as the light and wind change. */
+.hero canvas,
+.hero::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hero::after {
+  content: "";
+  z-index: -2;
+  background:
+    radial-gradient(ellipse at 56% -15%, #49fed980, transparent 33%),
+    linear-gradient(108deg, #061a39 8%, #082859ee 36%, #0723679c 78%, #0e265745);
+  opacity: 0;
+}
+.hero canvas {
+  z-index: -1;
+  mask-image: linear-gradient(90deg, #0003 15%, black 66%);
+}
+.hero[data-scene="sun"]::before {
+  filter: saturate(1.16) sepia(0.18) brightness(1.04);
+}
+.hero[data-scene="moon"]::before {
+  filter: saturate(0.85) brightness(0.69);
+}
+.hero[data-scene="moon"]::after {
+  opacity: 1;
+}
+.hero[data-scene="moon"] :is(h1, .intro, .notice, strong, .location) {
+  color: white;
+}
+.hero[data-scene="moon"] .location {
+  background: #112f54a6;
+  border-color: #96c8f579;
+}
+.weather {
+  position: absolute;
+  bottom: 28px;
+  right: 4%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 40px;
+  border: 1px solid #ffffff80;
+  background: #0b264cd6;
+  color: white;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 5px 22px #07254730;
+}
+.weather button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.weather svg {
+  width: 18px;
+}
+.weather button:not([aria-pressed="true"]):hover {
+  background: #ffffff30;
+}
+.weather [aria-pressed="true"] {
+  background: white;
+  color: #104f95;
+}
+.weather .motion {
+  margin-left: 9px;
+  position: relative;
+}
+.motion::before {
+  content: "";
+  position: absolute;
+  height: 20px;
+  left: -7px;
+  border-left: 1px solid #ffffff60;
+}
+.motion svg {
+  width: 16px;
+  fill: currentColor;
+}
+body:not(.paused) .motion svg:last-child,
+.paused .motion svg:first-child {
+  display: none;
+}
+.weather button:focus-visible {
+  outline-color: white;
+  outline-offset: 1px;
+}
+@media (max-width: 760px) {
+  .weather {
+    right: 16px;
+    bottom: 14px;
+    padding: 4px;
+  }
+  .weather button {
+    height: 34px;
+    width: 34px;
+  }
+  .hero canvas {
+    mask-image: linear-gradient(#0003 25%, black 72%);
+  }
+  .hero::after {
+    background: linear-gradient(#071d40 20%, #0a2a59 53%, #0c245944 88%);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes relay {
+  from {
+    stroke-dashoffset: 0.05;
+  }
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes signal {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 #196eca00;
+  }
+  24% {
+    box-shadow: 0 0 0 6px #196eca40;
+    transform: scale(1.12);
+  }
+  80% {
+    box-shadow: 0 0 0 20px #196eca00;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero::after,
+  .hero::before {
+    transition:
+      opacity 0.8s,
+      filter 0.8s;
+  }
+  .hero :is(h1, .intro, .notice, strong, .location) {
+    transition:
+      color 0.5s,
+      background 0.5s;
+  }
+  .hero .location,
+  h1 span,
+  .intro,
+  .actions,
+  .notice {
+    animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+  h1 span {
+    animation-delay: 0.08s;
+  }
+  h1 span + span {
+    animation-delay: 0.16s;
+  }
+  .intro {
+    animation-delay: 0.23s;
+  }
+  .actions,
+  .notice {
+    animation-delay: 0.3s;
+  }
+  .actions a,
+  .dashboard,
+  .weather button,
+  summary svg,
+  .symbol,
+  .brand svg {
+    transition:
+      transform 0.28s,
+      box-shadow 0.28s,
+      background-color 0.28s;
+  }
+  .brand:hover svg {
+    transform: rotate(60deg);
+  }
+  .actions a:hover,
+  .dashboard:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px #16385426;
+  }
+  .arrived .trail .runner {
+    animation: relay 2.4s ease-in-out both;
+  }
+  .arrived .symbol {
+    animation: signal 0.85s ease-out;
+  }
+  .arrived li:nth-child(2) .symbol {
+    animation-delay: 1s;
+  }
+  .arrived li:nth-child(3) .symbol {
+    animation-delay: 2s;
+  }
+  .paused .journey * {
+    animation-play-state: paused;
+  }
+  li:hover .symbol {
+    transform: translateY(-5px);
+    background: #d2eaff;
+  }
+  details[open] p {
+    animation: rise 0.28s ease-out;
   }
 }

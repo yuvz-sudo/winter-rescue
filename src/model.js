@@ -1,14 +1,48 @@
+// Data-set id (stored with the state); the app now covers several cities.
 export const region = "Pune";
-// Real Pune localities: [name, lat, lng]. Incidents and teams are fictional.
-export const zones = [
-  ["Shivajinagar", 18.5308, 73.8475],
-  ["Kothrud", 18.5074, 73.8077],
-  ["Hadapsar", 18.5089, 73.926],
-  ["Yerawada", 18.5523, 73.8865],
-  ["Pimpri-Chinchwad", 18.6298, 73.7997],
-  ["Katraj", 18.4575, 73.8677],
-  ["Hinjewadi", 18.5913, 73.7389],
+// Operating regions: cities that see winter cold waves. [name, lat, lng]
+export const cities = [
+  ["Pune", 18.54, 73.85],
+  ["Delhi", 28.64, 77.17],
+  ["Lucknow", 26.86, 80.95],
+  ["Jaipur", 26.89, 75.79],
+  ["Chandigarh", 30.72, 76.79],
 ];
+// Real localities: [name, lat, lng, city]. Incidents and teams are fictional.
+// New zones are only ever appended, so stored zone numbers stay valid.
+export const zones = [
+  ["Shivajinagar", 18.5308, 73.8475, 0],
+  ["Kothrud", 18.5074, 73.8077, 0],
+  ["Hadapsar", 18.5089, 73.926, 0],
+  ["Yerawada", 18.5523, 73.8865, 0],
+  ["Pimpri-Chinchwad", 18.6298, 73.7997, 0],
+  ["Katraj", 18.4575, 73.8677, 0],
+  ["Hinjewadi", 18.5913, 73.7389, 0],
+  ["Connaught Place", 28.6315, 77.2167, 1],
+  ["Chandni Chowk", 28.6506, 77.2303, 1],
+  ["Karol Bagh", 28.6519, 77.1909, 1],
+  ["Lajpat Nagar", 28.5677, 77.2433, 1],
+  ["Dwarka", 28.5921, 77.046, 1],
+  ["Rohini", 28.7383, 77.0822, 1],
+  ["Hazratganj", 26.85, 80.947, 2],
+  ["Charbagh", 26.8318, 80.92, 2],
+  ["Aliganj", 26.893, 80.942, 2],
+  ["Gomti Nagar", 26.856, 81.005, 2],
+  ["Aminabad", 26.846, 80.933, 2],
+  ["Johari Bazaar", 26.9196, 75.8267, 3],
+  ["Sindhi Camp", 26.922, 75.798, 3],
+  ["Malviya Nagar", 26.853, 75.812, 3],
+  ["Mansarovar", 26.87, 75.76, 3],
+  ["Vaishali Nagar", 26.911, 75.743, 3],
+  ["Sector 17", 30.741, 76.782, 4],
+  ["Sector 43", 30.719, 76.752, 4],
+  ["Manimajra", 30.717, 76.834, 4],
+  ["Industrial Area", 30.7, 76.8, 4],
+];
+export const cityOf = (zone) => zones[zone]?.[3] ?? 0;
+export const teamCity = (team) => team.city ?? 0;
+// Zone numbers in a city (or every zone when city is null).
+export const cityZones = (city) => zones.map((_, i) => i).filter((i) => city == null || cityOf(i) === city);
 export const levels = ["Severe", "Elevated", "Normal"];
 export const COLD_WAVE_DROP = 6;
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -44,7 +78,7 @@ export function describeWeather({ temp, low, wind, code, humidity = 60 }, source
     at: Date.now(),
   };
 }
-// Typical December evening in Pune; used until the live feed answers or when offline.
+// Typical December evenings; used until the live feed answers or when offline.
 export const seedWeather = () =>
   [
     [19, 11, 6, 0],
@@ -54,6 +88,10 @@ export const seedWeather = () =>
     [17, 9, 8, 0],
     [18, 10, 5, 0],
     [17, 9, 7, 45],
+    ...[[13, 7, 6, 45], [12, 6, 5, 45], [13, 7, 7, 1], [14, 8, 6, 3], [12, 6, 9, 45], [11, 5, 8, 45]],
+    ...[[14, 8, 5, 45], [13, 7, 4, 45], [13, 7, 5, 3], [14, 8, 6, 1], [14, 8, 4, 45]],
+    ...[[16, 9, 8, 0], [15, 8, 9, 0], [15, 8, 7, 1], [14, 7, 10, 0], [14, 7, 9, 0]],
+    ...[[12, 6, 6, 1], [12, 5, 7, 3], [11, 5, 5, 45], [12, 6, 6, 3]],
   ].map(([temp, low, wind, code]) => describeWeather({ temp, low, wind, code }));
 // Weather as the app should use it: live readings with any demo scenario applied.
 export function weatherAt(state, zone) {
@@ -116,9 +154,10 @@ export function setScenario(state, coldWave) {
 }
 // Explainable 0–100 risk per zone: tonight's cold, exposure (fog/rain/wind),
 // open demand and distance to the nearest shelter with space.
-export function vulnerability(state) {
-  return zones
-    .map(([name], zone) => {
+export function vulnerability(state, city = state.city) {
+  return cityZones(city)
+    .map((zone) => {
+      const name = zones[zone][0];
       const w = weatherAt(state, zone),
         open = state.requests.filter((r) => r.zone === zone && r.status !== "Resolved"),
         shelter = matches(state, zone, "Shelter", 1)[0],
@@ -218,7 +257,8 @@ export function seed() {
     ["Yerawada Shelter", 18.5551, 73.8926, "Shelter", 18],
     ["Katraj Community Pantry", 18.4529, 73.8606, "Supplies", 50],
     ["Aundh Mobile Care Van", 18.559, 73.8078, "Medical", 5],
-  ].map(([name, lat, lng, need, capacity], id) => ({ id, name, lat, lng, need, capacity, busy: null }));
+    ...regionTeams,
+  ].map(([name, lat, lng, need, capacity, city = 0], id) => ({ id, name, lat, lng, need, capacity, city, busy: null }));
   const requests = [
     ["Elderly man shivering on footpath", 0, "Medical", 0, 1, 3, "Found near the bus stop, confused and very cold. Possible hypothermia."],
     ["Bike accident in dense fog", 6, "Rescue", 0, 2, 8, "Two riders down on the IT park road, visibility very low."],
@@ -229,10 +269,13 @@ export function seed() {
     ["Shelter for street children", 0, "Shelter", 1, 3, 70, "Three children moved to the night shelter.", 1, true],
     ["Fog collision on highway", 1, "Rescue", 1, 1, 95, "Driver assisted near the bypass.", 0, true],
     ["First aid kits for shelter", 5, "Supplies", 2, 4, 128, "Four kits delivered.", 7, true],
-  ].map(([title, zone, need, p, quantity, age, description, team, done], i) => {
-    if (team != null && !done) teams[team].busy = 1049 - i;
+  ]
+    .map((row, i) => [1049 - i, ...row])
+    .concat(regionRequests)
+    .map(([id, title, zone, need, p, quantity, age, description, team, done]) => {
+    if (team != null && !done) teams[team].busy = id;
     return {
-      id: 1049 - i,
+      id,
       title,
       zone,
       need,
@@ -249,6 +292,65 @@ export function seed() {
   });
   return { region, teams, requests, events: [], seq: 0, weather: seedWeather(), scenario: { coldWave: false } };
 }
+// Fictional teams for the other regions: [name, lat, lng, need, capacity, city]
+const regionTeams = [
+  ["Connaught Place Rescue Unit", 28.628, 77.22, "Rescue", 10, 1],
+  ["Chandni Chowk Night Shelter", 28.656, 77.23, "Shelter", 40, 1],
+  ["Karol Bagh Medical Team", 28.648, 77.19, "Medical", 6, 1],
+  ["Lajpat Nagar Relief Depot", 28.57, 77.24, "Supplies", 90, 1],
+  ["Dwarka Transport Unit", 28.59, 77.05, "Transport", 12, 1],
+  ["Rohini Winter Shelter", 28.735, 77.085, "Shelter", 25, 1],
+  ["Charbagh Night Shelter", 26.833, 80.918, "Shelter", 30, 2],
+  ["Hazratganj Rescue Unit", 26.851, 80.945, "Rescue", 8, 2],
+  ["Aliganj Medical Van", 26.89, 80.94, "Medical", 5, 2],
+  ["Aminabad Relief Depot", 26.847, 80.931, "Supplies", 60, 2],
+  ["Gomti Nagar Transport Unit", 26.858, 81.0, "Transport", 8, 2],
+  ["Sindhi Camp Night Shelter", 26.923, 75.799, "Shelter", 24, 3],
+  ["Johari Bazaar Medical Team", 26.92, 75.825, "Medical", 5, 3],
+  ["Malviya Nagar Rescue Unit", 26.855, 75.81, "Rescue", 8, 3],
+  ["Mansarovar Relief Depot", 26.871, 75.762, "Supplies", 50, 3],
+  ["Vaishali Transport Unit", 26.91, 75.745, "Transport", 8, 3],
+  ["Sector 17 Night Shelter", 30.74, 76.78, "Shelter", 20, 4],
+  ["Sector 43 Transport Unit", 30.72, 76.75, "Transport", 8, 4],
+  ["Manimajra Medical Team", 30.716, 76.835, "Medical", 5, 4],
+  ["Industrial Area Relief Depot", 30.701, 76.802, "Supplies", 40, 4],
+  ["Chandigarh Rescue Unit", 30.733, 76.77, "Rescue", 8, 4],
+];
+// [id, title, zone, need, priority, quantity, minutes ago, description, team, resolved]
+const regionRequests = [
+  [1012, "Homeless men near railway station", 8, "Shelter", 1, 5, 20, "Five men sleeping in the open near the station in dense fog."],
+  [1011, "Hypothermia suspected at bus stop", 9, "Medical", 0, 1, 6, "Man shivering and confused at the bus stop, barely responding."],
+  [1010, "Blankets for flyover camp", 10, "Supplies", 2, 15, 40, "Fifteen blanket kits for families living under the flyover.", 12],
+  [1009, "Fog pile-up on ring road", 11, "Rescue", 1, 3, 90, "Three vehicles collided in near-zero visibility.", 9, true],
+  [1008, "Rickshaw pullers without blankets", 14, "Supplies", 1, 10, 25, "Ten rickshaw pullers sleeping on their rickshaws near the station."],
+  [1007, "Elderly woman alone without heating", 15, "Medical", 1, 1, 50, "Neighbours say she has not left her room in two days.", 17],
+  [1006, "Shelter full near Hazratganj", 13, "Shelter", 2, 4, 120, "Four people moved to the Charbagh shelter.", 15, true],
+  [1005, "Family sleeping near bus stand", 19, "Shelter", 1, 4, 15, "A family with two small children sleeping near the bus stand."],
+  [1004, "Ride to night shelter", 21, "Transport", 2, 2, 70, "Two people need a ride to the shelter after dark.", 24],
+  [1003, "Labourers need warm clothing", 26, "Supplies", 2, 20, 30, "Twenty labourers at a site camp without warm clothing."],
+  [1002, "Person collapsed in the cold", 23, "Medical", 0, 1, 4, "Passer-by reports a person collapsed on the plaza."],
+  [1001, "Transport to Sector 17 shelter", 24, "Transport", 3, 2, 150, "Two people taken to the night shelter.", 26, true],
+];
+// Bring a saved state up to the current set of regions: new zones get weather,
+// new teams and their seeded requests are added once. Returns true if changed.
+export function addRegions(state) {
+  let changed = false;
+  const fresh = seed();
+  for (const t of state.teams) if (t.city == null) (t.city = teamCity(t)), (changed = true);
+  if (state.weather.length < zones.length) {
+    state.weather = [...state.weather, ...seedWeather().slice(state.weather.length)];
+    changed = true;
+  }
+  const newTeams = fresh.teams.filter((t) => !state.teams.some((x) => x.id === t.id));
+  if (newTeams.length) {
+    state.teams.push(...newTeams);
+    const ids = new Set(state.requests.map((r) => r.id));
+    state.requests.push(...fresh.requests.filter((r) => r.zone >= 7 && !ids.has(r.id)));
+    state.requests.sort((a, b) => b.id - a.id);
+    changed = true;
+  }
+  return changed;
+}
 // Road distance and drive time from Amazon Location when known, else straight-line km.
 export function travel(state, team, zone) {
   const road = state.travel?.km?.[team.id]?.[zone];
@@ -259,14 +361,14 @@ export function travel(state, team, zone) {
 // Nearest first: by drive time when road data exists, otherwise by distance.
 export function matches(state, zone, need, quantity) {
   return state.teams
-    .filter((t) => t.need === need && !t.busy && t.capacity >= quantity)
+    .filter((t) => t.need === need && !t.busy && t.capacity >= quantity && teamCity(t) === cityOf(zone))
     .map((t) => ({ ...t, ...travel(state, t, zone) }))
     .sort((a, b) => (a.minutes ?? a.distance) - (b.minutes ?? b.distance) || a.distance - b.distance);
 }
 // The zone a team's base sits in (nearest zone centre), for area alerts.
 export function homeZone(team) {
-  return zones
-    .map(([, lat, lng], i) => [km([lat, lng], [team.lat, team.lng]), i])
+  return cityZones(teamCity(team))
+    .map((i) => [km([zones[i][1], zones[i][2]], [team.lat, team.lng]), i])
     .sort((a, b) => a[0] - b[0])[0][1];
 }
 function check(ok, message = "Invalid request") {
@@ -367,21 +469,25 @@ const clock = (t) =>
   new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 export function situationReport(state, now = Date.now()) {
   const { requests: r, teams } = state;
+  const name = (id) => teams.find((t) => t.id === id)?.name;
+  const area = (i) => zones[i][0] + (state.city == null ? " (" + cities[cityOf(i)][0] + ")" : "");
   return [
-    region + " · simulated incidents · " + new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST",
+    (state.city == null ? "All regions (" + cities.map((c) => c[0]).join(", ") + ")" : cities[state.city][0]) + " · simulated incidents · " + new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST",
     "Weather: " + (state.weather[0]?.source || "n/a") + (state.scenario?.coldWave ? " with cold wave scenario (−" + COLD_WAVE_DROP + "°C)" : ""),
     ...statuses.map((s) => s + " requests — " + r.filter((a) => a.status === s).length),
     "Available teams — " + teams.filter((t) => !t.busy && t.capacity).length,
     "",
     "VULNERABLE REGIONS",
     ...vulnerability(state).map(
-      (v) => v.name + " · " + v.level + " " + v.score + "/100 · " + (v.reasons.join("; ") || "no major factors"),
+      (v) => area(v.zone) + " · " + v.level + " " + v.score + "/100 · " + (v.reasons.join("; ") || "no major factors"),
     ),
     ...(state.forecast
       ? [
           "",
           "DEMAND FORECAST (next 24 h, " + state.forecast.source + ")",
-          ...state.forecast.zones.map((n, i) => zones[i][0] + " · ~" + n.toFixed(1) + " requests"),
+          ...cityZones(state.city)
+            .filter((i) => state.forecast.zones[i] != null)
+            .map((i) => area(i) + " · ~" + state.forecast.zones[i].toFixed(1) + " requests"),
         ]
       : []),
     "",
@@ -390,7 +496,7 @@ export function situationReport(state, now = Date.now()) {
       .filter((a) => a.status !== "Resolved")
       .map(
         (a) =>
-          `#${a.id} · ${a.priority} · ${a.need} · ${zones[a.zone][0]} · ${a.title} · ${teams[a.team]?.name || "Needs review"}`,
+          `#${a.id} · ${a.priority} · ${a.need} · ${area(a.zone)} · ${a.title} · ${name(a.team) || "Needs review"}`,
       ),
     "",
     "RESOURCES",
@@ -400,9 +506,9 @@ export function situationReport(state, now = Date.now()) {
     ),
     "",
     "WEATHER",
-    ...zones.map(([name], i) => {
+    ...cityZones(state.city).map((i) => {
       const w = weatherAt(state, i);
-      return name + " · now " + w.temp + "°C · next 24 h low " + w.low + "°C · " + w.condition + " · wind " + w.wind + " km/h";
+      return area(i) + " · now " + w.temp + "°C · next 24 h low " + w.low + "°C · " + w.condition + " · wind " + w.wind + " km/h";
     }),
     "",
     "ACTIVITY",
@@ -433,4 +539,17 @@ export function localBriefing(state) {
     "Recommended next actions:",
     ...actions.map((a, i) => i + 1 + ". " + a),
   ].join("\n");
+}
+// One region's slice of the state (city null = all regions). Weather stays
+// indexed by zone; team lookups must go by id, not array position.
+export function scope(state, city) {
+  if (city == null) return { ...state, city: undefined };
+  const inCity = (zone) => zone != null && cityOf(zone) === city;
+  return {
+    ...state,
+    city,
+    requests: state.requests.filter((r) => inCity(r.zone)),
+    teams: state.teams.filter((t) => teamCity(t) === city),
+    events: state.events.filter((e) => e.zone == null || inCity(e.zone)),
+  };
 }

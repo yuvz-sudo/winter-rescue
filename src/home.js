@@ -1,11 +1,16 @@
 import "./home.css";
+import { setupScene } from "./scene";
 import {
   createIcons,
   Snowflake,
   Globe,
   ChevronDown,
   LayoutDashboard,
-  MapPin,
+  Sun,
+  Moon,
+  Pause,
+  Play,
+  Radio,
   Siren,
   Search,
   Info,
@@ -42,7 +47,7 @@ const questions = [
   ],
   [
     "What can I report?",
-    "Practice requesting shelter, blankets, medical aid, supplies or transport in one of seven areas in Pune. Use fictional details and sample media only.",
+    "Practice requesting shelter, blankets, medical aid, supplies or transport. Use fictional details and sample media only.",
   ],
   [
     "Do I need an account?",
@@ -54,7 +59,9 @@ const questions = [
   ],
 ];
 
+let disposeScene;
 function renderHome() {
+  disposeScene?.();
   document.documentElement.lang = lang();
   document.title = "WinterRescue · " + t("Training simulation");
   document.body.innerHTML = `
@@ -80,23 +87,40 @@ function renderHome() {
       </div>
     </header>
     <main id="content" tabindex="-1">
-      <section class="hero">
+      <section class="hero" data-scene="snow">
+        <canvas aria-hidden="true"></canvas>
         <div class="wrap">
-          <div class="location">
-            <span>${icon("map-pin")}${t("Pune, India")}</span>
-            <span>${t("Training simulation")}</span>
-          </div>
-          <h1>${t("Winter relief,")}<br>${t("coordinated.")}</h1>
-          <p class="intro">${t("Report winter emergencies, track requests, and coordinate relief teams across Pune.")}</p>
+          <div class="location">${icon("radio")}${t("Training simulation")}</div>
+          <h1><span>${t("Winter relief,")}</span> <span>${t("coordinated.")}</span></h1>
+          <p class="intro">${t("Report winter needs, track requests and coordinate relief teams across five Indian cities.")}</p>
           <div class="actions">
             <a class="request" href="?view=request">${icon("siren")}${t("Request help")}</a>
             <a class="track" href="?view=track">${icon("search")}${t("Track request")}</a>
           </div>
           <p class="notice">${icon("info")}<span>${t("Simulation only. In a real emergency, call <strong>112</strong>.")}</span></p>
         </div>
+        <div class="weather" role="group" aria-label="${t("Scene")}">
+          ${[
+            ["sun", "Sunshine"],
+            ["snow", "Snowfall"],
+            ["moon", "Night"],
+          ]
+            .map(
+              ([mode, label]) =>
+                `<button data-mode="${mode}" aria-label="${t(label)}" title="${t(label)}">${icon(mode === "snow" ? "snowflake" : mode)}</button>`,
+            )
+            .join("")}
+          <button class="motion">${icon("pause")}${icon("play")}</button>
+        </div>
       </section>
       <section id="how-it-works" class="wrap">
         <h2>${t("How it works")}</h2>
+        <div class="journey">
+        <svg class="trail" aria-hidden="true" viewBox="0 0 800 80" preserveAspectRatio="none">
+          <defs><path id="route" d="M0 40 C160 -45 235 125 400 40 S655 125 800 40" pathLength="1"/></defs>
+          <use class="dashes" href="#route"/>
+          <use class="runner" href="#route"/>
+        </svg>
         <ol>
           ${steps
             .map(
@@ -109,6 +133,7 @@ function renderHome() {
             )
             .join("")}
         </ol>
+        </div>
       </section>
       <section id="faq">
         <div class="wrap">
@@ -135,7 +160,11 @@ function renderHome() {
       Globe,
       ChevronDown,
       LayoutDashboard,
-      MapPin,
+      Sun,
+      Moon,
+      Pause,
+      Play,
+      Radio,
       Siren,
       Search,
       Info,
@@ -146,6 +175,7 @@ function renderHome() {
       ArrowUp,
     },
   });
+  disposeScene = setupScene(t);
   const selector = document.querySelector("#lang");
   selector.onchange = () => {
     setLang(selector.value);
@@ -157,13 +187,15 @@ function renderHome() {
 
 function updateNavigation() {
   const section =
-    location.hash === "#faq" || location.hash === "#how-it-works"
-      ? location.hash
-      : "#home";
+    ["#faq", "#how-it-works"].find(
+      (id) =>
+        document.querySelector(id).getBoundingClientRect().top <=
+        innerHeight * 0.5,
+    ) || "#home";
   for (const link of document.querySelectorAll("nav a")) {
     if (link.hash === section) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   }
 }
 renderHome();
-window.addEventListener("hashchange", updateNavigation);
+window.addEventListener("scroll", updateNavigation, { passive: true });

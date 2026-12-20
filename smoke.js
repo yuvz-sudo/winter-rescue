@@ -30,6 +30,22 @@ try {
     page.on("pageerror", (e) => console.error(e.message));
     await page.goto("http://127.0.0.1:5184");
     await page.locator(".hero").waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForSelector("body.paused");
+    await page.click('[data-mode="sun"]');
+    await page.waitForSelector('[data-mode="sun"][aria-pressed=true]');
+    await page.click('[data-mode="moon"]');
+    await page.waitForSelector('.hero[data-scene="moon"]');
+    await page.screenshot({ path: ".local/night-" + page.viewportSize().width + ".png" });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForSelector("body:not(.paused)");
+    await page.click(".motion");
+    await page.waitForSelector("body.paused");
+    await page.click('[data-mode="snow"]');
+    await page.click(".motion");
+    await page.evaluate(() => Promise.all(
+      document.querySelector(".hero").getAnimations({ subtree: true }).map((a) => a.finished),
+    ));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({
       path: ".local/home-" + page.viewportSize().width + ".png",
@@ -43,7 +59,11 @@ try {
       ),
       true,
     );
-    assert.equal(await page.locator(".pin svg").count(), 6);
+    // All regions first (one marker per city with its open count), then Pune alone.
+    assert.equal(await page.locator(".regionCard").count(), 6);
+    assert.deepEqual(await page.locator(".cityPin b").allTextContents(), ["6", "3", "2", "2", "2"]);
+    await page.click('.regionCard[data-city="0"]');
+    await page.waitForFunction(() => document.querySelectorAll(".pin svg").length === 6);
     await page.screenshot({
       path: ".local/" + page.viewportSize().width + ".png",
       fullPage: true,
@@ -62,7 +82,8 @@ try {
     .click();
   await first.click("#resolve");
   await second.click('[data-page="4"]');
-  await second.locator("pre").filter({ hasText: "resolved by" }).waitFor();
+  await second.locator(".timeline li").filter({ hasText: "resolved by" }).waitFor();
+  await second.locator(".rtable").first().waitFor();
   // Optimiser: approve the suggested plan for every pending request.
   await first.click('[data-page="0"]');
   await first.click("[data-action=plan]");
@@ -135,7 +156,7 @@ try {
   });
   const state = await (await fetch("http://127.0.0.1:5184/api/state")).json();
   assert.equal(state.requests[0].title, "Public heating outage");
-  assert.ok(state.briefing.text);
+  assert.ok(Object.values(state.briefings || {})[0]?.text);
   console.log("Browser flow and restart passed");
 } finally {
   await browser?.close();

@@ -50,6 +50,7 @@ import {
   LogOut,
   Languages,
   TrendingUp,
+  Printer,
 } from "lucide";
 import {
   zones,
@@ -63,6 +64,11 @@ import {
   weatherAt,
   homeZone,
   COLD_WAVE_DROP,
+  cities,
+  cityOf,
+  cityZones,
+  scope,
+  teamCity,
 } from "./model";
 import { t, setLang, lang, languages } from "./i18n";
 import * as cognito from "./cognito";
@@ -114,6 +120,7 @@ const icons = {
   LogOut,
   Languages,
   TrendingUp,
+  Printer,
 };
 document.body.innerHTML = workspace;
 const view = new URLSearchParams(location.search).get("view");
@@ -171,6 +178,10 @@ const views = {
 // local demo keeps the "View as" switch.
 const demoRole = store.get("role") === "responder" ? "responder" : "coordinator";
 let role = publicEntry ? "public" : cloudAuth ? (cognito.signedIn() ? null : "public") : demoRole;
+// Region shown to coordinators: a city index, or null for all regions.
+let city = store.get("city", null),
+  full;
+if (city != null && !cities[city]) city = null;
 let teamId = store.get("team", 0),
   state,
   page = view === "track" ? 1 : 0,
@@ -183,7 +194,24 @@ const options = (items, value) =>
   items.map((item) => `<option value="${item}" ${value === item ? "selected" : ""}>${t(item)}</option>`).join("");
 const typeIcon = (need) => icon(["life-buoy", "house", "heart-pulse", "package", "truck"][needs.indexOf(need)]);
 const unit = (need, n) => t(need === "Supplies" ? (n === 1 ? "kit" : "kits") : n === 1 ? "person" : "people");
-const zoneName = (i) => t(zones[i][0]);
+// Area name, with its city when several regions are on screen.
+const zoneName = (i) => t(zones[i][0]) + (state?.city == null ? ", " + t(cities[cityOf(i)][0]) : "");
+const regionName = () => (state?.city == null ? t("All regions") : t(cities[state.city][0]));
+// Teams by id (the scoped state only lists the region's teams).
+const teamOf = (id) => full?.teams.find((tm) => tm.id === id);
+const briefingFor = () => {
+  const key = state.city == null ? "all" : String(state.city);
+  return state.briefings?.[key] ?? (key === "0" ? state.briefing : null);
+};
+// What this person sees: coordinators pick a region, field teams see their city.
+function scoped() {
+  if (role === "coordinator") return scope(full, city);
+  if (role === "responder") {
+    const tm = teamOf(teamId);
+    return scope(full, tm ? teamCity(tm) : null);
+  }
+  return scope(full, null);
+}
 function notify(text) {
   $("#toast").textContent = text;
   clearTimeout(toastTimer);
@@ -228,7 +256,7 @@ function row(r) {
 }
 function mapView(open, risk) {
   const worst = risk[0];
-  return `<article class="mapCard${expanded ? " expanded" : ""}"><h2>${t("Operations map · Pune")} <button data-action="expand" aria-label="${expanded ? t("Exit full screen map") : t("Full screen map")}" aria-pressed="${expanded}">${icon(expanded ? "shrink" : "expand")}</button></h2>
+  return `<article class="mapCard${expanded ? " expanded" : ""}"><h2>${t("Operations map")} · ${regionName()} <button data-action="expand" aria-label="${expanded ? t("Exit full screen map") : t("Full screen map")}" aria-pressed="${expanded}">${icon(expanded ? "shrink" : "expand")}</button></h2>
  <div class="map"><div id="mapSlot"></div><button class="weather" data-action="weather">${icon("thermometer-snowflake")} ${t("{n}°C low", { n: worst.weather.low })} <span>${t(worst.weather.condition.split(" · ")[0])} · ${zoneName(worst.zone)}</span></button></div>
  <div class="legend">${priorities.map((p) => `<span class="${p}"><b></b>${t(p)}</span>`).join("")}<span>${icon("warehouse")}${t("Available base")}</span><span class="riskKey"><b></b>${t("Vulnerable area")}</span></div></article>`;
 }
@@ -261,19 +289,44 @@ function mountMap(open, risk) {
   for (const v of risk)
     if (v.level !== "Normal")
       L.circleMarker([zones[v.zone][1], zones[v.zone][2]], {
-        radius: v.level === "Severe" ? 46 : 36,
+        radius: state.city == null ? (v.level === "Severe" ? 16 : 12) : v.level === "Severe" ? 46 : 36,
         stroke: false,
         fillColor: colors[v.level],
         fillOpacity: 0.2,
         interactive: false,
       }).addTo(layers);
-  zones.forEach(([, lat, lng], i) =>
-    L.marker([lat, lng], {
-      icon: L.divIcon({ className: "zoneLabel", html: `<span>${zoneName(i)} · ${weatherAt(state, i).temp}°</span>`, iconSize: [0, 0] }),
-      interactive: false,
-      keyboard: false,
-    }).addTo(layers),
-  );
+  if (state.city == null) {
+    // National view: one marker per region (open requests, coloured by the most
+    // urgent one, with tonight's coldest low); choosing it opens that region.
+    cities.forEach(([name, lat, lng], c) => {
+      const mine = open.filter((r) => cityOf(r.zone) === c),
+        top = priorities.find((p) => mine.some((r) => r.priority === p)) || "Low",
+        low = Math.min(...cityZones(c).map((i) => weatherAt(state, i).low));
+      add(
+        L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: "",
+            // Label side per city so the northern cities don't overlap at national zoom.
+            html: `<span class="cityPin ${top} ${["r", "r", "r", "l", "l"][c]}"><b>${mine.length}</b><span>${t(name)} · ${t("low")} ${low}°</span></span>`,
+            iconSize: [36, 36],
+            iconAnchor: [18, 18],
+          }),
+          title: t(name),
+          zIndexOffset: 1000 - priorities.indexOf(top) * 100,
+        }).on("click", () => pickCity(c)),
+        t("{city}: {n} open requests, low {low}°C", { city: t(name), n: mine.length, low }),
+      );
+    });
+    framing();
+    return;
+  } else
+    cityZones(state.city).forEach((i) =>
+      L.marker([zones[i][1], zones[i][2]], {
+        icon: L.divIcon({ className: "zoneLabel", html: `<span>${zoneName(i)} · ${weatherAt(state, i).temp}°</span>`, iconSize: [0, 0] }),
+        interactive: false,
+        keyboard: false,
+      }).addTo(layers),
+    );
   for (const tm of state.teams.filter((tm) => !tm.busy && tm.capacity))
     add(
       L.marker([tm.lat, tm.lng], {
@@ -296,16 +349,26 @@ function mountMap(open, risk) {
       `${t(r.priority)}: ${r.title}, ${zoneName(r.zone)}`,
     );
   });
+  framing();
+}
+function framing() {
   requestAnimationFrame(() => {
     leaf.invalidateSize();
-    // First time the map has a real size: frame every Pune area once.
-    if (!leaf.framed && mapEl.clientHeight) {
-      leaf.fitBounds(zones.map(([, lat, lng]) => [lat, lng]), { padding: [36, 36] });
-      leaf.framed = true;
+    // Frame the region once it has a real size, and again when the region changes.
+    const key = String(state.city);
+    if (leaf.framed !== key && mapEl.clientHeight) {
+      leaf.fitBounds(cityZones(state.city).map((i) => [zones[i][1], zones[i][2]]), { padding: state.city == null ? [56, 90] : [36, 36], maxZoom: 12.5 });
+      leaf.framed = key;
     }
   });
 }
 const forecastFor = (zone) => state.forecast?.zones?.[zone];
+// Forecast entries for the region on screen: [zone, value], highest first.
+const forecastList = () =>
+  cityZones(state.city)
+    .map((i) => [i, forecastFor(i)])
+    .filter(([, v]) => v != null)
+    .sort((a, b) => b[1] - a[1]);
 function regions(risk, limit = 7) {
   return risk
     .slice(0, limit)
@@ -316,11 +379,11 @@ function regions(risk, limit = 7) {
     })
     .join("");
 }
-function briefingCard(full) {
-  const b = state.briefing;
+function briefingCard(long) {
+  const b = briefingFor();
   return `<article class="briefing"><h2>${icon("sparkles")} ${t("Situation briefing")} <button data-action="briefing">${icon("refresh-cw")}<span> ${b ? t("Regenerate") : t("Generate")}</span></button></h2>${
     b
-      ? `<pre>${escape(full ? b.text : b.text.split("\n").slice(0, 4).join("\n"))}</pre><small class="meta">${escape(b.source)} · ${timestamp(b.at)}${b.s3 ? " · " + t("saved to") + " " + escape(b.s3) : ""}</small>`
+      ? `<pre>${escape(long ? b.text : b.text.split("\n").slice(0, 4).join("\n"))}</pre><small class="meta">${escape(b.source)} · ${timestamp(b.at)}${b.s3 ? " · " + t("saved to") + " " + escape(b.s3) : ""}</small>`
       : `<p>${t("Generate a briefing covering status, vulnerable regions, resource gaps and next actions.")} ${state.services?.bedrock ? t("Written by Amazon Bedrock.") : t("Uses the rule-based summary (Bedrock not configured).")}</p>`
   }</article>`;
 }
@@ -339,7 +402,7 @@ function overview() {
     ["Awaiting review", pending.length, "clock-3", "Pending"],
     ["Vulnerable zones", risk.filter((v) => v.level !== "Normal").length, "thermometer-snowflake", null],
   ];
-  return `${scenarioBanner()}<div class="stats">${stats
+  return `${scenarioBanner()}${regionStrip()}<div class="stats">${stats
     .map(
       ([name, value, symbol, f]) =>
         `<button ${f ? `data-filter="${f}"` : 'data-action="weather"'}><b>${icon(symbol)}</b><div>${t(name)}<strong>${value}</strong></div></button>`,
@@ -347,6 +410,27 @@ function overview() {
     .join("")}</div>
  <div class="grid"><article><h2>${t("Review queue")} <span>${pending.length}</span><button data-action="plan" class="ghost"${pending.length ? "" : " disabled"}>${icon("wand-sparkles")} ${t("Auto-plan")}</button><button data-filter="All">${t("View all")} ${icon("arrow-right")}</button></h2>${pending.slice(0, 5).map(row).join("") || `<p class="empty">${t("No pending requests. New requests appear here for review.")}</p>`}</article>${mapView(open, risk)}</div>
  <div class="grid two"><article><h2>${icon("shield-alert")} ${t("Vulnerable areas")} <button data-action="scenario" class="ghost">${icon("cloud-fog")} ${state.scenario?.coldWave ? t("End cold wave") : t("Simulate cold wave")}</button><button data-action="weather">${t("Weather")} ${icon("arrow-right")}</button></h2>${regions(risk, 4)}</article>${briefingCard(false)}</div>`;
+}
+// One card per region (plus "All regions"): coldest low, open requests, worst level.
+function regionStrip() {
+  const card = (c) => {
+    const s = scope(full, c),
+      risk = vulnerability(s),
+      worst = risk.find((v) => v.level !== "Normal")?.level || "Normal",
+      open = s.requests.filter((r) => r.status !== "Resolved").length,
+      free = s.teams.filter((tm) => !tm.busy && tm.capacity).length,
+      low = Math.min(...cityZones(c).map((i) => weatherAt(s, i).low));
+    const on = city === c;
+    return `<button class="regionCard${on ? " on" : ""}" data-city="${c ?? "all"}" aria-pressed="${on}"><span><strong>${c == null ? t("All regions") : t(cities[c][0])}</strong><span class="tag ${worst}">${t(worst)}</span></span><small>${icon("thermometer-snowflake")} ${t("low")} ${low}°C · ${t("{n} open", { n: open })} · ${t("{n} teams free", { n: free })}</small></button>`;
+  };
+  return `<div class="regions" role="group" aria-label="${t("Regions")}">${[null, ...cities.map((_, i) => i)].map(card).join("")}</div>`;
+}
+function pickCity(c) {
+  city = c;
+  store.set("city", c);
+  state = scoped();
+  $("#content").innerHTML = "";
+  draw();
 }
 function scenarioBanner() {
   return state.scenario?.coldWave
@@ -396,10 +480,14 @@ function insights() {
   const maxDay = Math.max(1, ...perDay);
   const byNeed = needs.map((n) => [n, r.filter((a) => a.need === n).length]);
   const maxNeed = Math.max(1, ...byNeed.map(([, c]) => c));
-  const byZone = zones.map((_, i) => [i, r.filter((a) => a.zone === i && a.status !== "Resolved").length]).sort((a, b) => b[1] - a[1]);
+  const byZone = cityZones(state.city)
+    .map((i) => [i, r.filter((a) => a.zone === i && a.status !== "Resolved").length])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10);
   const maxZone = Math.max(1, ...byZone.map(([, c]) => c));
-  const f = state.forecast;
-  const maxF = f ? Math.max(1, ...f.zones) : 1;
+  const f = state.forecast,
+    fl = forecastList().slice(0, 10);
+  const maxF = Math.max(1, ...fl.map(([, v]) => v));
   const bar = (label, value, max, cls = "") =>
     `<div class="bar ${cls}"><span>${label}</span><b><i style="width:${(value / max) * 100}%"></i></b><em>${value}</em></div>`;
   const kpis = [
@@ -416,16 +504,115 @@ function insights() {
  <div class="grid two"><article><h2>${icon("map-pin")} ${t("Open requests by area")}</h2><div class="bars">${byZone.map(([i, c]) => bar(zoneName(i), c, maxZone)).join("")}</div></article>
  <article><h2>${icon("trending-up")} ${t("Demand forecast · next 24 h")}</h2>${
    f
-     ? `<div class="bars">${f.zones
-         .map((v, i) => [i, v])
-         .sort((a, b) => b[1] - a[1])
+     ? `<div class="bars">${fl
          .map(([i, v]) => bar(zoneName(i), v, maxF, "fc"))
          .join("")}</div><small class="meta">${escape(f.source)} · ${timestamp(f.at)}${f.coldWave ? " · " + t("cold wave scenario") : ""}</small>`
      : `<p>${t("The SageMaker forecast appears here once the endpoint is configured.")}</p>`
  }</article></div>`;
 }
+// Briefing text → paragraphs, with "1. …" lines as a numbered action list.
+function briefingHtml(text) {
+  const out = [];
+  let list = [],
+    kind = "ol";
+  const flush = () =>
+    list.length && (out.push(kind === "ol" ? `<ol class="actions">${list.join("")}</ol>` : `<ul class="bullets">${list.join("")}</ul>`), (list = []));
+  const clean = (l) => l.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim();
+  const isHeading = (l) =>
+    l.length < 70 && (/^#+\s/.test(l) || /^\*\*[^*]+\*\*:?$/.test(l) || /:$/.test(l) || (/[A-Z]{3}/.test(l) && l === l.toUpperCase()));
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const item = /^(\d+[.)]|[-•*])\s+(.*)$/.exec(line);
+    if (item && !/^\*\*[^*]+\*\*:?$/.test(line)) {
+      const k = /^\d/.test(item[1]) ? "ol" : "ul";
+      if (k !== kind) flush(), (kind = k);
+      list.push(`<li>${escape(clean(item[2]))}</li>`);
+    }
+    else {
+      flush();
+      if (isHeading(line)) {
+        const h = clean(line).replace(/:$/, "");
+        out.push(`<h3>${escape(h === h.toUpperCase() && !/\d/.test(h) ? h.charAt(0) + h.slice(1).toLowerCase() : h)}</h3>`);
+      } else out.push(`<p>${escape(clean(line))}</p>`);
+    }
+  }
+  flush();
+  return out.join("");
+}
 function reports() {
-  return `${briefingCard(true)}<article class="reportCard"><h2>${icon("file-text")} ${t("Situation report")}<button data-action="download">${icon("download")} ${t("Download")}</button></h2><pre>${escape(situationReport(state))}</pre></article>`;
+  const r = state.requests,
+    open = r.filter((a) => a.status !== "Resolved").sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority) || a.created - b.created),
+    risk = vulnerability(state),
+    free = state.teams.filter((tm) => !tm.busy && tm.capacity).length,
+    b = briefingFor(),
+    f = state.forecast,
+    fl = forecastList(),
+    w0 = state.weather[0];
+  const now = new Date().toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+  const count = (st) => r.filter((a) => a.status === st).length;
+  const kpis = [
+    ["Pending", count("Pending"), "clock-3"],
+    ["Assigned", count("Assigned"), "clipboard-list"],
+    ["Resolved", count("Resolved"), "circle-check"],
+    ["Teams available", `${free}/${state.teams.length}`, "boxes"],
+    ["Vulnerable zones", risk.filter((v) => v.level !== "Normal").length, "thermometer-snowflake"],
+  ];
+  const teamStatus = (tm) =>
+    tm.busy ? ["busy", t("Assigned to #{id}", { id: tm.busy })] : tm.capacity ? ["free", t("Available")] : ["out", t("Depleted")];
+  const maxF = Math.max(1, ...fl.map(([, v]) => v));
+  return `<article class="report">
+ <header class="reportHead"><div><h2>${icon("file-text")} ${t("Situation report")} · ${regionName()}</h2><small>${now} IST · ${w0.source === "Open-Meteo live" ? t("Live weather from Open-Meteo") : t("Simulated weather")}${state.scenario?.coldWave ? " · " + t("cold wave scenario") : ""} · ${t("Simulated incidents")}</small></div>
+ <div class="reportActions"><button class="ghost" data-action="print">${icon("printer")} ${t("Print / Save as PDF")}</button><button class="ghost" data-action="download">${icon("download")} ${t("Download")}</button></div></header>
+ <div class="stats kpis reportKpis">${kpis.map(([k, v, ic]) => `<div class="kpi"><span>${icon(ic)} ${t(k)}</span><strong>${v}</strong></div>`).join("")}</div>
+ </article>
+ <article class="briefing report-briefing"><h2>${icon("sparkles")} ${t("Situation briefing")} <button data-action="briefing">${icon("refresh-cw")}<span> ${b ? t("Regenerate") : t("Generate")}</span></button></h2>${
+   b
+     ? `<div class="prose">${briefingHtml(b.text)}</div><small class="meta">${escape(b.source)} · ${timestamp(b.at)}${b.s3 ? " · " + t("saved to") + " " + escape(b.s3) : ""}</small>`
+     : `<p class="empty">${t("Generate a briefing covering status, vulnerable regions, resource gaps and next actions.")}</p>`
+ }</article>
+ <div class="grid two">
+ <article><h2>${icon("shield-alert")} ${t("Vulnerable areas")}</h2><div class="tableWrap"><table class="rtable rt-risk"><thead><tr><th>${t("Zone")}</th><th>${t("Level")}</th><th>${t("Score")}</th><th>${t("Why")}</th></tr></thead><tbody>${risk
+   .map(
+     (v) =>
+       `<tr><td><strong>${zoneName(v.zone)}</strong></td><td><span class="tag ${v.level}">${t(v.level)}</span></td><td><div class="scorecell"><div class="meter ${v.level}" aria-hidden="true"><b style="width:${v.score}%"></b></div><span>${v.score}</span></div></td><td class="why">${escape(v.reasons.join(" · ")) || "—"}</td></tr>`,
+   )
+   .join("")}</tbody></table></div></article>
+ <article><h2>${icon("trending-up")} ${t("Demand forecast · next 24 h")}</h2>${
+   f
+     ? `<div class="bars">${fl
+         .map(([i, v]) => `<div class="bar fc"><span>${zoneName(i)}</span><b><i style="width:${(v / maxF) * 100}%"></i></b><em>${v.toFixed(1)}</em></div>`)
+         .join("")}</div><small class="meta">${escape(f.source)} · ${timestamp(f.at)}</small>`
+     : `<p class="empty">${t("The SageMaker forecast appears here once the endpoint is configured.")}</p>`
+ }</article></div>
+ <article><h2>${icon("inbox")} ${t("Open requests")} <span>${open.length}</span></h2>${
+   open.length
+     ? `<div class="tableWrap"><table class="rtable rt-open"><thead><tr><th>#</th><th>${t("Urgency")}</th><th>${t("Request")}</th><th>${t("Zone")}</th><th>${t("Resource")}</th><th>${t("Team")}</th><th>${t("Age")}</th></tr></thead><tbody>${open
+         .map(
+           (a) =>
+             `<tr data-open="${a.id}"><td class="num">${a.id}</td><td><span class="tag ${a.priority}">${t(a.priority)}</span></td><td><button class="linkish" data-request="${a.id}">${escape(a.title)}</button></td><td>${zoneName(a.zone)}</td><td><span class="needcell">${typeIcon(a.need)} ${t(a.need)}</span></td><td>${a.team != null ? escape(teamOf(a.team)?.name) : `<span class="muted">${t("Needs review")}</span>`}</td><td class="num">${age(a.created)}</td></tr>`,
+         )
+         .join("")}</tbody></table></div>`
+     : `<p class="empty">${t("No open requests.")}</p>`
+ }</article>
+ <div class="grid two">
+ <article><h2>${icon("boxes")} ${t("Resources")}</h2><div class="tableWrap"><table class="rtable rt-res"><thead><tr><th>${t("Team")}</th><th>${t("Resource")}</th><th>${t("Capacity")}</th><th>${t("Status")}</th></tr></thead><tbody>${state.teams
+   .map((tm) => {
+     const [cls, label] = teamStatus(tm);
+     return `<tr><td><strong>${escape(tm.name)}</strong></td><td><span class="needcell">${typeIcon(tm.need)} ${t(tm.need)}</span></td><td class="num">${tm.capacity} ${unit(tm.need, 2)}</td><td><span class="status ${cls}">${label}</span></td></tr>`;
+   })
+   .join("")}</tbody></table></div></article>
+ <article><h2>${icon("cloud-snow")} ${t("Weather")}</h2><div class="tableWrap"><table class="rtable rt-wx"><thead><tr><th>${t("Zone")}</th><th>${t("Now")}</th><th>${t("24 h low")}</th><th>${t("Conditions")}</th><th>${t("Wind")}</th></tr></thead><tbody>${cityZones(state.city)
+   .map((i) => {
+     const w = weatherAt(state, i);
+     return `<tr><td><strong>${zoneName(i)}</strong></td><td class="num">${w.temp}°C</td><td class="num"><b>${w.low}°C</b></td><td>${t(w.condition.split(" · ")[0])}</td><td class="num">${w.wind} km/h</td></tr>`;
+   })
+   .join("")}</tbody></table></div></article></div>
+ <article><h2>${icon("clock-3")} ${t("Activity")}</h2><ol class="timeline">${
+   state.events
+     .slice(0, 15)
+     .map((e) => `<li class="${e.kind}"><time>${timestamp(e.at)}</time><span class="kind">${t(e.kind)}</span><span>${escape(e.message)}</span></li>`)
+     .join("") || `<li class="empty">${t("No activity yet")}</li>`
+ }</ol></article>
+ <details class="rawReport"><summary>${icon("file-text")} ${t("Plain-text report")}</summary><pre>${escape(situationReport(state))}</pre></details>`;
 }
 
 // ---- Field team views ----
@@ -437,7 +624,7 @@ function areaAlert(team) {
     : `<div class="banner alert" role="status">${icon("siren")}<span><b>${t("Weather alert for your area: {area} is {level}.", { area: zoneName(zone), level: t(v.level) })}</b> ${escape(v.reasons.join(" · "))}</span></div>`;
 }
 function assignments() {
-  const team = state.teams[teamId];
+  const team = teamOf(teamId);
   if (!team) return `<article><p class="empty">${t("Your account is not linked to a team. Ask the coordinator.")}</p></article>`;
   const mine = state.requests.filter((r) => r.team === teamId && r.status === "Assigned");
   const done = state.requests.filter((r) => r.team === teamId && r.status === "Resolved").length;
@@ -453,7 +640,7 @@ function assignments() {
  }`;
 }
 function weatherPage() {
-  const team = state.teams[teamId];
+  const team = teamOf(teamId);
   return `${scenarioBanner()}${team ? areaAlert(team) : ""}<article><h2>${icon("shield-alert")} ${t("Vulnerable areas")}</h2>${regions(vulnerability(state))}</article>`;
 }
 
@@ -473,7 +660,7 @@ function trackedRequests() {
     list
       .map(
         (r) =>
-          `<div class="row static"><b class="type ${r.need}">${typeIcon(r.need)}</b><div><strong>${escape(r.title)}</strong><small>#${r.id} · ${zoneName(r.zone)} · ${age(r.created)} · ${t("code")} <code>${escape(code(r))}</code></small></div><div class="right"><span class="status ${r.status === "Resolved" ? "free" : r.status === "Assigned" ? "busy" : "wait"}">${r.status === "Assigned" ? t("Help assigned") + " · " + escape(state.teams[r.team]?.name) : r.status === "Pending" ? t("Being reviewed") : t("Resolved")}</span></div></div>`,
+          `<div class="row static"><b class="type ${r.need}">${typeIcon(r.need)}</b><div><strong>${escape(r.title)}</strong><small>#${r.id} · ${zoneName(r.zone)} · ${age(r.created)} · ${t("code")} <code>${escape(code(r))}</code></small></div><div class="right"><span class="status ${r.status === "Resolved" ? "free" : r.status === "Assigned" ? "busy" : "wait"}">${r.status === "Assigned" ? t("Help assigned") + " · " + escape(teamOf(r.team)?.name) : r.status === "Pending" ? t("Being reviewed") : t("Resolved")}</span></div></div>`,
       )
       .join("") || `<p class="empty">${t("Requests you submit appear here with live status.")}</p>`
   );
@@ -500,7 +687,6 @@ function chrome() {
   $(".role").hidden = cloudAuth || publicEntry;
   $(".staff-link").hidden = !publicEntry;
   $(".staff-link").textContent = t("Dashboard");
-  $("#city").textContent = t("Pune, India");
   $("#simulation").textContent = t("Training simulation");
   $(".role small").textContent = t("View as");
   for (const o of $("#role").options) o.textContent = t(o.dataset.label);
@@ -513,6 +699,15 @@ function chrome() {
       : `${icon("log-in")}<span>${t("Staff sign in")}</span>`;
     account.setAttribute("aria-label", cognito.signedIn() ? t("Sign out") : t("Staff sign in"));
   }
+  const pick = $("#city"),
+    place = $("#place");
+  pick.hidden = role !== "coordinator";
+  place.hidden = !pick.hidden;
+  place.textContent = regionName();
+  pick.setAttribute("aria-label", t("Region"));
+  pick.innerHTML = [["all", t("All regions")], ...cities.map(([n], i) => [i, t(n)])]
+    .map(([v, n]) => `<option value="${v}" ${String(city ?? "all") === String(v) ? "selected" : ""}>${n}</option>`)
+    .join("");
   $("[data-action=new]").lastChild.textContent = " " + t("New request");
   $(".skip").textContent = t("Skip to content");
   $("footer").innerHTML = t("footer");
@@ -545,8 +740,8 @@ function draw() {
   $("#badge").hidden = !unread;
   $("[data-action=events]").setAttribute("aria-label", t("Notifications") + (unread ? ", " + t("{n} unread", { n: unread }) : ""));
   $("#teamPick").hidden = role !== "responder" || cloudAuth;
-  $("#teamPick").innerHTML = state.teams
-    .map((tm) => `<option value="${tm.id}" ${tm.id === teamId ? "selected" : ""}>${tm.name}</option>`)
+  $("#teamPick").innerHTML = full.teams
+    .map((tm) => `<option value="${tm.id}" ${tm.id === teamId ? "selected" : ""}>${t(cities[teamCity(tm)][0])} · ${tm.name}</option>`)
     .join("");
   const formOpen = role === "public" && page === 0 && $("#content form");
   if (role === "public" && page === 1 && $("#trackForm")) {
@@ -623,7 +818,11 @@ function bindTrack(form) {
 // ---- Intake: text, photo and voice ----
 function intakeForm() {
   return `<form novalidate><label>${t("Short title")} <em aria-hidden="true">*</em><input name="title" maxlength="80" required placeholder="${t("e.g. Elderly neighbour without heat")}" autocomplete="off"></label>
- <div class="pair"><label>${t("Zone")}<select name="zone">${zones.map((_, i) => `<option value="${i}">${zoneName(i)}</option>`).join("")}</select></label>
+ <div class="pair"><label>${t("Zone")}<select name="zone">${cities
+   .map((_, c) => c)
+   .filter((c) => state.city == null || c === state.city)
+   .map((c) => `<optgroup label="${t(cities[c][0])}">${cityZones(c).map((i) => `<option value="${i}">${t(zones[i][0])}</option>`).join("")}</optgroup>`)
+   .join("")}</select></label>
  <label>${t("People or kits")} <em aria-hidden="true">*</em><input name="quantity" type="number" inputmode="numeric" min="1" max="500" required value="1"></label></div>
  <label>${t("Description")}<textarea name="description" maxlength="1200" rows="3" placeholder="${t("Where exactly, who is affected, what is needed")}"></textarea></label>
  <fieldset class="voice"><legend>${t("Voice note")} <small>${t("optional · up to 60 s")}</small></legend>
@@ -787,7 +986,7 @@ function detail(id) {
         ? `<label>${t("Urgency")}<select id="priority">${options(priorities, r.priority)}</select></label><label>${t("Resource needed")}<select id="need">${options(needs, r.need)}</select></label>
  <label>${state.travel ? t("Available teams by drive time") : t("Available teams by distance")}<select id="match"></select></label><button class="primary" id="assign">${t("Confirm & assign")}</button>`
         : r.status !== "Pending"
-          ? `<p>${t(r.priority)} · ${escape(state.teams[r.team]?.name)}</p>${r.status === "Assigned" && canReview ? `<button class="primary" id="resolve">${t("Mark resolved")}</button>` : ""}`
+          ? `<p>${t(r.priority)} · ${escape(teamOf(r.team)?.name)}</p>${r.status === "Assigned" && canReview ? `<button class="primary" id="resolve">${t("Mark resolved")}</button>` : ""}`
           : ""),
   );
   if (r.attached?.image || r.attached?.audio)
@@ -813,7 +1012,7 @@ function detail(id) {
     post("change", { action: "assign", id, priority: $("#priority").value, need: $("#need").value, team: +$("#match").value });
 }
 function showTeam(id) {
-  const tm = state.teams[id];
+  const tm = teamOf(id);
   show(tm.name, `<p>${t(tm.need)} · ${t("Capacity")} ${tm.capacity} ${unit(tm.need, 2)}</p><p>${t("Available for assignment during request review.")}</p>`);
 }
 function planDialog() {
@@ -827,7 +1026,7 @@ function planDialog() {
  <form id="planForm">${proposals
    .map((p) => {
      const r = req(p.id);
-     return `<label class="check"><input type="checkbox" value="${p.id}:${p.team}" checked><span><strong>#${r.id} ${escape(r.title)} <span class="tag ${r.priority}">${t(r.priority)}</span></strong><small>${zoneName(r.zone)} → ${escape(state.teams[p.team].name)} · ${travelLabel(p)}</small></span></label>`;
+     return `<label class="check"><input type="checkbox" value="${p.id}:${p.team}" checked><span><strong>#${r.id} ${escape(r.title)} <span class="tag ${r.priority}">${t(r.priority)}</span></strong><small>${zoneName(r.zone)} → ${escape(teamOf(p.team).name)} · ${travelLabel(p)}</small></span></label>`;
    })
    .join("")}
  ${unmatched.length ? `<div class="aside warn"><small>${icon("triangle-alert")} ${t("Needs manual attention")}</small>${unmatched.map((u) => `<p>#${u.id} ${escape(req(u.id).title)} — ${escape(u.reason)}</p>`).join("")}</div>` : ""}
@@ -890,7 +1089,8 @@ document.onclick = async (e) => {
   }
   if (b.dataset.action === "close") return modal.close();
   if (!state) return;
-  const { action, page: p, filter: f, request, team, resolve } = b.dataset;
+  const { action, page: p, filter: f, request, team, resolve, city: c } = b.dataset;
+  if (c) return pickCity(c === "all" ? null : +c);
   if (p || f) {
     page = f ? 1 : +p;
     filter = f || "All";
@@ -908,8 +1108,8 @@ document.onclick = async (e) => {
   if (action === "weather") {
     const w = state.weather[0];
     show(
-      t("Weather & vulnerability · Pune"),
-      `<p class="lead">${w.source === "Open-Meteo live" ? t("Live weather from Open-Meteo, refreshed every 10 minutes") : t("Simulated weather (live feed unavailable)")} · ${t("updated")} ${timestamp(w.at)}.${state.scenario?.coldWave ? ` <b>${t("Cold wave scenario on: {n}°C below live readings.", { n: COLD_WAVE_DROP })}</b>` : ""} ${t("Scores combine the lowest temperature in the next 24 hours, fog, rain and wind, open requests, and distance to the nearest shelter with space.")}</p>${regions(vulnerability(state))}${role === "coordinator" ? `<button class="primary" data-action="scenario">${state.scenario?.coldWave ? t("End cold wave scenario") : t("Simulate cold wave (−{n}°C)", { n: COLD_WAVE_DROP })}</button>` : ""}`,
+      t("Weather & vulnerability") + " · " + regionName(),
+      `<p class="lead">${w.source === "Open-Meteo live" ? t("Live weather from Open-Meteo, refreshed every 10 minutes") : t("Simulated weather (live feed unavailable)")} · ${t("updated")} ${timestamp(w.at)}.${state.scenario?.coldWave ? ` <b>${t("Cold wave scenario on: {n}°C below live readings.", { n: COLD_WAVE_DROP })}</b>` : ""} ${t("Scores combine the lowest temperature in the next 24 hours, fog, rain and wind, open requests, and distance to the nearest shelter with space.")}</p>${regions(vulnerability(state), 30)}${role === "coordinator" ? `<button class="primary" data-action="scenario">${state.scenario?.coldWave ? t("End cold wave scenario") : t("Simulate cold wave (−{n}°C)", { n: COLD_WAVE_DROP })}</button>` : ""}`,
     );
   }
   if (action === "scenario") {
@@ -941,7 +1141,7 @@ document.onclick = async (e) => {
     b.setAttribute("aria-busy", "true");
     b.lastChild.textContent = " " + t("Generating…");
     try {
-      await api("briefing", {});
+      await api("briefing", { city: state.city ?? null });
       notify(t("Briefing updated"));
     } catch (err) {
       notify(err.message);
@@ -954,11 +1154,13 @@ document.onclick = async (e) => {
     draw();
     $("[data-action=expand]").focus();
   }
+  if (action === "print") window.print();
   if (action === "download") {
     const a = document.createElement("a");
-    const text = (state.briefing ? "BRIEFING\n" + state.briefing.text + "\n\n" : "") + situationReport(state);
+    const b = briefingFor();
+    const text = (b ? "BRIEFING\n" + b.text + "\n\n" : "") + situationReport(state);
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    a.download = "situation-report.txt";
+    a.download = "situation-report-" + (state.city == null ? "all-regions" : cities[state.city][0].toLowerCase()) + ".txt";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -975,15 +1177,17 @@ $("#role").onchange = (e) => {
   role = e.target.value;
   store.set("role", role);
   page = 0;
-  state = null;
+  state = full = null;
   $("#content").innerHTML = t("Loading…");
   refresh();
 };
 $("#teamPick").onchange = (e) => {
   teamId = +e.target.value;
   store.set("team", teamId);
+  state = scoped();
   draw();
 };
+$("#city").onchange = (e) => pickCity(e.target.value === "all" ? null : +e.target.value);
 $("#lang").onchange = (e) => {
   setLang(e.target.value);
   $("#content").innerHTML = "";
@@ -1010,9 +1214,10 @@ async function refresh() {
       $("#content").innerHTML = "";
     }
   }
-  const fresh = state && next.events[0] && next.events[0].seq > (state.events[0]?.seq || 0);
+  const fresh = full && next.events[0] && next.events[0].seq > (full.events[0]?.seq || 0);
   if (fresh) notify(next.events[0].message);
-  state = next;
+  full = next;
+  state = scoped();
   live(true);
   draw();
 }

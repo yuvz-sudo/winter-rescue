@@ -36,21 +36,41 @@ const sm = new SageMakerClient({ region });
 const s3 = new S3Client({ region });
 
 // --- 1. Real historical weather (Nov–Feb winters) ---
-const url = new URL("https://archive-api.open-meteo.com/v1/archive");
-url.searchParams.set("latitude", zones.map((z) => z[1]).join(","));
-url.searchParams.set("longitude", zones.map((z) => z[2]).join(","));
-url.searchParams.set("start_date", "2019-11-01");
-url.searchParams.set("end_date", "2025-02-28");
-url.searchParams.set("daily", "temperature_2m_min,wind_speed_10m_max,precipitation_sum,weather_code");
-url.searchParams.set("timezone", "Asia/Kolkata");
-console.log("Fetching historical weather from Open-Meteo…");
-const res = await fetch(url);
-if (!res.ok) throw Error("Open-Meteo archive " + res.status + " " + (await res.text()));
-const sites = await res.json();
+// Fetched in batches of zones (one call per batch) to stay within API limits.
+console.log(`Fetching historical weather for ${zones.length} zones from Open-Meteo…`);
+const sites = [];
+for (let i = 0; i < zones.length; i += 7) {
+  const batch = zones.slice(i, i + 7);
+  const url = new URL("https://archive-api.open-meteo.com/v1/archive");
+  url.searchParams.set("latitude", batch.map((z) => z[1]).join(","));
+  url.searchParams.set("longitude", batch.map((z) => z[2]).join(","));
+  url.searchParams.set("start_date", "2019-11-01");
+  url.searchParams.set("end_date", "2025-02-28");
+  url.searchParams.set("daily", "temperature_2m_min,wind_speed_10m_max,precipitation_sum,weather_code");
+  url.searchParams.set("timezone", "Asia/Kolkata");
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      sites.push(...(Array.isArray(data) ? data : [data]));
+      break;
+    }
+    if (attempt >= 4) throw Error("Open-Meteo archive " + res.status + " " + (await res.text()));
+    await new Promise((r) => setTimeout(r, 15000 * attempt));
+  }
+}
 
 // --- 2. Simulated demand (documented assumption, not observed data) ---
 // Relative base demand per zone (informal settlements and transit hubs higher).
-const base = [1.2, 0.6, 1.1, 1.3, 1.0, 0.8, 0.7];
+// Order follows src/model.js zones: Pune, Delhi, Lucknow, Jaipur, Chandigarh.
+const base = [
+  1.2, 0.6, 1.1, 1.3, 1.0, 0.8, 0.7,
+  0.9, 1.4, 1.0, 0.9, 0.7, 1.0,
+  0.8, 1.3, 0.7, 0.6, 1.1,
+  1.0, 1.2, 0.7, 0.8, 0.6,
+  1.0, 1.1, 0.9, 1.0,
+];
+if (base.length !== zones.length) throw Error("Set a base demand for every zone");
 let seed = 42;
 const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
 const poisson = (lambda) => {
